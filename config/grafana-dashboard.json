@@ -1,0 +1,230 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "HTTP QPS by application",
+      "description": "按 application 标签聚合。Gateway 业务流量 uri 常为 UNKNOWN，但仍计入 mall-gateway。",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": { "unit": "reqps" },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(http_server_requests_seconds_count{application=~\"$app\"}[1m])) by (application)",
+          "legendFormat": "{{application}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "gauge",
+      "title": "Error rate (5xx)",
+      "description": "只统计 HTTP 5xx 占比。401/429（限流）不算进这里，所以常显示 0 而不是 No data。无 5xx 序列时用 or vector(0) 显示 0%。",
+      "gridPos": { "h": 8, "w": 6, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "max": 1,
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 0.01 },
+              { "color": "red", "value": 0.05 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "showThresholdLabels": false,
+        "showThresholdMarkers": true
+      },
+      "targets": [
+        {
+          "expr": "(sum(rate(http_server_requests_seconds_count{application=~\"$app\",status=~\"5..\"}[5m])) or vector(0)) / clamp_min(sum(rate(http_server_requests_seconds_count{application=~\"$app\"}[5m])), 1e-9)",
+          "legendFormat": "5xx ratio"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "P99 latency",
+      "description": "需要 http_server_requests_seconds_bucket；服务需开启 percentiles-histogram 并重启。",
+      "gridPos": { "h": 8, "w": 6, "x": 18, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": { "unit": "s" },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.99, sum(rate(http_server_requests_seconds_bucket{application=~\"$app\"}[5m])) by (le, application))",
+          "legendFormat": "{{application}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "JVM heap used",
+      "description": "每个应用有 Eden/Survivor/Old 三条；图例带 application + 区名，避免只看见一条像没 Gateway。",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": { "unit": "bytes" },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "jvm_memory_used_bytes{application=~\"$app\",area=\"heap\"}",
+          "legendFormat": "{{application}} {{id}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "thread pool (queue / active / rejected)",
+      "description": "seckill=mall-order；lab-block=mall-test 的 blockPool。queue=排队数，active=正在跑，rejected=累计拒绝。打满演练时 queue→5、active→3、rejected 往上跳。改完本文件需 restart grafana。",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "expr": "thread_pool_queue_size{pool=~\"seckill|lab-block\"}",
+          "legendFormat": "{{application}} {{pool}} queue"
+        },
+        {
+          "expr": "thread_pool_active{pool=~\"seckill|lab-block\"}",
+          "legendFormat": "{{application}} {{pool}} active"
+        },
+        {
+          "expr": "thread_pool_rejected{pool=~\"seckill|lab-block\"}",
+          "legendFormat": "{{application}} {{pool}} rejected"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "seckill success/fail",
+      "description": "仅 mall-order 业务指标。",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "expr": "rate(seckill_success_total[1m])",
+          "legendFormat": "success"
+        },
+        {
+          "expr": "rate(seckill_fail_total[1m])",
+          "legendFormat": "{{reason}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "cache hit vs miss",
+      "description": "仅 mall-goods；Gateway 无此指标。",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "expr": "rate(goods_cache_l1_hit_total[1m])",
+          "legendFormat": "L1 hit"
+        },
+        {
+          "expr": "rate(goods_cache_l2_hit_total[1m])",
+          "legendFormat": "L2 hit"
+        },
+        {
+          "expr": "rate(goods_cache_l2_miss_total[1m])",
+          "legendFormat": "L2 miss"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Rate limit 429 QPS (Sentinel)",
+      "description": "Gateway Sentinel 超限返回 HTTP 429，Micrometer 标签 exception=FlowException。细粒度资源名（seckill_api 等）看 Sentinel Dashboard :8858。Nginx limit_req 不在本指标里。",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": { "unit": "reqps" },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(http_server_requests_seconds_count{application=~\"$app\",status=\"429\"}[1m])) by (application)",
+          "legendFormat": "{{application}} 429"
+        },
+        {
+          "expr": "sum(rate(http_server_requests_seconds_count{application=~\"$app\",exception=\"FlowException\"}[1m])) by (application)",
+          "legendFormat": "{{application}} FlowException"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Rate limit ratio (429 / all)",
+      "description": "被限流请求占比。压测秒杀时这条会抬升；无 429 时为 0。",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": { "unit": "percentunit", "min": 0, "max": 1 },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "(sum(rate(http_server_requests_seconds_count{application=~\"$app\",status=\"429\"}[1m])) or vector(0)) / clamp_min(sum(rate(http_server_requests_seconds_count{application=~\"$app\"}[1m])), 1e-9)",
+          "legendFormat": "429 ratio"
+        }
+      ]
+    }
+  ],
+  "schemaVersion": 39,
+  "tags": ["mall"],
+  "templating": {
+    "list": [
+      {
+        "name": "app",
+        "label": "application",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "prometheus" },
+        "query": "label_values(application)",
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": { "text": "All", "value": "$__all" },
+        "refresh": 2
+      }
+    ]
+  },
+  "time": { "from": "now-15m", "to": "now" },
+  "title": "Mall Practice",
+  "uid": "mall-practice",
+  "version": 5,
+  "links": [
+    {
+      "title": "Mall Infra（MySQL/Redis/RocketMQ）",
+      "type": "link",
+      "url": "/d/mall-infra/mall-infra-mysql-redis-rocketmq"
+    }
+  ]
+}

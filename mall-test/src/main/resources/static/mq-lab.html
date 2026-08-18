@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>RocketMQ 命令练习台</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', sans-serif; background: #0f1117; color: #e2e8f0; min-height: 100vh; }
+  header { background: #1a1d2e; padding: 16px 24px; border-bottom: 1px solid #2d3748; display: flex; align-items: center; gap: 12px; }
+  header h1 { font-size: 20px; color: #f6ad55; }
+  .badge { background: #2d3748; color: #a0aec0; padding: 3px 10px; border-radius: 12px; font-size: 12px; }
+  .layout { display: flex; height: calc(100vh - 57px); }
+  .sidebar { width: 180px; background: #1a1d2e; border-right: 1px solid #2d3748; padding: 12px 0; flex-shrink: 0; overflow-y: auto; }
+  .tab-btn { width: 100%; padding: 11px 18px; border: none; background: none; color: #a0aec0; text-align: left; cursor: pointer; font-size: 13px; border-left: 3px solid transparent; transition: all .15s; }
+  .tab-btn:hover { background: #2d3748; color: #e2e8f0; }
+  .tab-btn.active { background: #2d3748; color: #f6ad55; border-left-color: #f6ad55; }
+  .main { flex: 1; overflow-y: auto; padding: 20px; }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+  .type-header { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
+  .type-badge { padding: 4px 14px; border-radius: 20px; font-size: 13px; font-weight: bold; }
+  .badge-normal    { background: #2a4365; color: #90cdf4; }
+  .badge-orderly   { background: #1a4731; color: #9ae6b4; }
+  .badge-delay     { background: #44337a; color: #d6bcfa; }
+  .badge-tx        { background: #744210; color: #fbd38d; }
+  .badge-broadcast { background: #234e52; color: #81e6d9; }
+  .badge-dlq       { background: #742a2a; color: #fca5a5; }
+  .badge-concept   { background: #2d3748; color: #a0aec0; }
+  .type-summary { color: #718096; font-size: 13px; line-height: 1.6; }
+  .cmd-card { background: #1a1d2e; border: 1px solid #2d3748; border-radius: 8px; margin-bottom: 16px; overflow: hidden; }
+  .cmd-header { padding: 12px 16px; background: #252840; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+  .cmd-header .cmd-name { font-family: 'Courier New', monospace; color: #68d391; font-size: 14px; font-weight: bold; }
+  .cmd-header .cmd-desc { color: #a0aec0; font-size: 13px; flex: 1; }
+  .cmd-header .ci { color: #4a5568; transition: transform .2s; }
+  .cmd-header.collapsed .ci { transform: rotate(-90deg); }
+  .cmd-body { padding: 16px; border-top: 1px solid #2d3748; }
+  .scene-tip { background: #2d3748; border-left: 3px solid #f6ad55; padding: 8px 12px; margin-bottom: 12px; font-size: 12px; color: #fbd38d; border-radius: 0 4px 4px 0; }
+  .form-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; align-items: center; }
+  .form-row label { font-size: 12px; color: #718096; width: 90px; flex-shrink: 0; }
+  input[type=text], input[type=number], select { background: #0f1117; border: 1px solid #4a5568; color: #e2e8f0; padding: 7px 10px; border-radius: 5px; font-size: 13px; flex: 1; min-width: 120px; outline: none; }
+  select option { background: #1a1d2e; }
+  input:focus, select:focus { border-color: #f6ad55; }
+  .btn { padding: 7px 16px; border-radius: 5px; border: none; cursor: pointer; font-size: 13px; font-weight: 500; transition: all .15s; }
+  .btn-orange { background: #7b341e; color: #fff; }
+  .btn-orange:hover { background: #c05621; }
+  .btn-green { background: #276749; color: #fff; }
+  .btn-green:hover { background: #38a169; }
+  .btn-blue { background: #2b6cb0; color: #fff; }
+  .btn-blue:hover { background: #3182ce; }
+  .btn-red { background: #742a2a; color: #fff; }
+  .btn-red:hover { background: #9b2c2c; }
+  .btn-gray { background: #2d3748; color: #a0aec0; }
+  .btn-gray:hover { background: #4a5568; color: #e2e8f0; }
+  .output { margin-top: 10px; background: #0f1117; border: 1px solid #2d3748; border-radius: 5px; padding: 10px 12px; font-family: 'Courier New', monospace; font-size: 13px; min-height: 40px; max-height: 300px; overflow-y: auto; white-space: pre-wrap; color: #68d391; }
+  .output.error { color: #fc8181; }
+  .output.warn  { color: #fbd38d; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .log-panel { background: #0f1117; border: 1px solid #2d3748; border-radius: 6px; padding: 10px; font-family: 'Courier New', monospace; font-size: 12px; height: 200px; overflow-y: auto; }
+  .log-item { padding: 3px 0; border-bottom: 1px solid #1a1d2e; }
+  .log-item.info  { color: #68d391; }
+  .log-item.warn  { color: #fbd38d; }
+  .log-item.error { color: #fc8181; }
+  .concept-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 16px; }
+  .concept-table th { background: #252840; padding: 9px 12px; text-align: left; color: #a0aec0; border-bottom: 1px solid #2d3748; }
+  .concept-table td { padding: 8px 12px; border-bottom: 1px solid #1a1d2e; vertical-align: top; }
+  .concept-table tr:hover td { background: #1e2235; }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; margin: 1px; }
+  .tag-blue   { background: #2a4365; color: #90cdf4; }
+  .tag-green  { background: #1a4731; color: #9ae6b4; }
+  .tag-yellow { background: #744210; color: #fbd38d; }
+  .tag-red    { background: #742a2a; color: #fca5a5; }
+  .flow-box { background: #0f1117; border: 1px solid #2d3748; border-radius: 6px; padding: 12px 16px; font-family: 'Courier New', monospace; font-size: 12px; color: #a0aec0; margin: 12px 0; line-height: 1.8; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🚀 RocketMQ 练习台</h1>
+  <span class="badge">mall-test:8090</span>
+  <span class="badge" id="connStatus">连接中...</span>
+  <span class="badge" style="color:#f6ad55">发送后查看控制台日志确认消费</span>
+</header>
+<div class="layout">
+  <nav class="sidebar">
+    <button class="tab-btn active"  onclick="switchTab('normal')">📨 普通消息</button>
+    <button class="tab-btn"         onclick="switchTab('orderly')">🔢 顺序消息</button>
+    <button class="tab-btn"         onclick="switchTab('delay')">⏰ 延迟消息</button>
+    <button class="tab-btn"         onclick="switchTab('tx')">🔐 事务消息</button>
+    <button class="tab-btn"         onclick="switchTab('broadcast')">📢 广播消息</button>
+    <button class="tab-btn"         onclick="switchTab('dlq')">💀 死信队列</button>
+    <button class="tab-btn"         onclick="switchTab('concept')">📖 概念速查</button>
+  </nav>
+  <div class="main">
+
+    <!-- ==================== 普通消息 ==================== -->
+    <div id="tab-normal" class="tab-panel active">
+      <div class="type-header">
+        <span class="type-badge badge-normal">普通消息</span>
+        <div class="type-summary">
+          三种发送模式：同步（等ACK）/ 异步（回调）/ 单向（不等ACK）<br>
+          Topic: <code>mq-lab-normal-topic</code> · Tag: NOTIFY / SYNC
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-header" onclick="toggleCard(this)">
+          <span class="cmd-name">syncSend（同步发送）</span>
+          <span class="cmd-desc">等待 Broker ACK，返回 msgId，可靠</span>
+          <span class="ci">▾</span>
+        </div>
+        <div class="cmd-body">
+          <div class="scene-tip">💡 适合：订单支付通知、重要业务事件。发送超时会抛异常，需处理。</div>
+          <div class="form-row">
+            <label>Tag</label>
+            <select id="sync-tag"><option value="NOTIFY">NOTIFY（通知组消费）</option><option value="SYNC">SYNC（同步组消费）</option></select>
+          </div>
+          <div class="form-row"><label>内容</label><input id="sync-content" type="text" value="Hello RocketMQ 同步消息"></div>
+          <button class="btn btn-orange" onclick="send('/test/mq/lab/normal/sync','POST',{tag:v('sync-tag'),content:v('sync-content')},'sync-out')">执行 syncSend</button>
+          <div class="output" id="sync-out">等待执行...</div>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="cmd-card">
+          <div class="cmd-header" onclick="toggleCard(this)">
+            <span class="cmd-name">asyncSend（异步发送）</span><span class="cmd-desc">回调通知结果</span><span class="ci">▾</span>
+          </div>
+          <div class="cmd-body">
+            <div class="scene-tip">💡 立即返回，结果在控制台日志里看。适合高吞吐场景。</div>
+            <div class="form-row"><label>Tag</label><select id="async-tag"><option value="NOTIFY">NOTIFY</option><option value="SYNC">SYNC</option></select></div>
+            <div class="form-row"><label>内容</label><input id="async-content" type="text" value="异步消息内容"></div>
+            <button class="btn btn-blue" onclick="send('/test/mq/lab/normal/async','POST',{tag:v('async-tag'),content:v('async-content')},'async-out')">执行 asyncSend</button>
+            <div class="output" id="async-out">等待执行...</div>
+          </div>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-header" onclick="toggleCard(this)">
+            <span class="cmd-name">sendOneWay（单向）</span><span class="cmd-desc">不等 ACK，最快</span><span class="ci">▾</span>
+          </div>
+          <div class="cmd-body">
+            <div class="scene-tip">💡 Fire and Forget，允许少量丢失。适合日志埋点、监控上报。</div>
+            <div class="form-row"><label>内容</label><input id="oneway-content" type="text" value="单向消息内容"></div>
+            <button class="btn btn-gray" onclick="send('/test/mq/lab/normal/oneway','POST',{content:v('oneway-content')},'oneway-out')">执行 sendOneWay</button>
+            <div class="output" id="oneway-out">等待执行...</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-header" onclick="toggleCard(this)">
+          <span class="cmd-name">三种模式对比</span><span class="cmd-desc">连续各发一条，观察响应时间差异</span><span class="ci">▾</span>
+        </div>
+        <div class="cmd-body">
+          <div class="scene-tip">💡 同步 &gt; 异步 &gt; 单向。同步响应最慢（要等Broker ACK），单向最快（直接返回）。</div>
+          <div class="flow-box">同步：Producer ──消息──▶ Broker ──ACK──▶ Producer（阻塞等待）
+异步：Producer ──消息──▶ Broker      Producer 立即返回
+                              └──ACK──▶ callback（异步通知）
+单向：Producer ──消息──▶ Broker      Producer 直接返回（不等任何响应）</div>
+          <button class="btn btn-orange" onclick="compareAll()">三种模式各发一条</button>
+          <div class="output" id="compare-out">等待执行...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 顺序消息 ==================== -->
+    <div id="tab-orderly" class="tab-panel">
+      <div class="type-header">
+        <span class="type-badge badge-orderly">顺序消息</span>
+        <div class="type-summary">
+          相同 hashKey（orderId）的消息路由到同一队列，队列内 FIFO<br>
+          消费者 consumeMode = ORDERLY，同一队列串行消费
+        </div>
+      </div>
+      <div class="flow-box">Producer                    MessageQueue
+  orderId=A ──hashKey取模──▶ Queue-0: [下单A] → [支付A] → [发货A]   ← 严格顺序
+  orderId=B ──hashKey取模──▶ Queue-1: [下单B] → [支付B]
+  orderId=C ──hashKey取模──▶ Queue-2: [下单C] → [发货C]
+
+Consumer（ORDERLY模式）：同一 Queue 内串行消费，保证 A 的三步按序处理</div>
+      <div class="cmd-card">
+        <div class="cmd-header" onclick="toggleCard(this)">
+          <span class="cmd-name">发送完整订单流转（下单→支付→发货）</span>
+          <span class="cmd-desc">一键发3条，观察消费日志是否严格有序</span>
+          <span class="ci">▾</span>
+        </div>
+        <div class="cmd-body">
+          <div class="scene-tip">💡 关键：相同 orderId 的消息路由到同一 Queue（看返回的 queueId 是否一致）</div>
+          <div class="form-row"><label>订单ID</label><input id="order-id" type="text" placeholder="留空自动生成" value="ORDER-001"></div>
+          <div class="form-row">
+            <button class="btn btn-green" onclick="orderFullFlow()">一键发送完整流转</button>
+            <button class="btn btn-gray" onclick="v2('order-id','ORDER-'+randId())">换一个订单ID</button>
+          </div>
+          <div class="output" id="order-flow-out">等待执行...</div>
+        </div>
+      </div>
+      <div class="cmd-card">
+        <div class="cmd-header" onclick="toggleCard(this)">
+          <span class="cmd-name">单步发送（验证 queueId 一致性）</span>
+          <span class="cmd-desc">手动发每步，观察 queueId</span>
+          <span class="ci">▾</span>
+        </div>
+        <div class="cmd-body">
+          <div class="scene-tip">💡 相同 orderId 的三步消息，返回的 queueId 应该完全一致</div>
+          <div class="form-row"><label>订单ID</label><input id="step-order-id" type="text" value="ORDER-001"></div>
+          <div class="form-row"><label>步骤</label><input id="step-num" type="number" value="1" min="1" max="3"></div>
+          <div class="form-row"><label>步骤名</label><input id="step-name" type="text" value="下单"></div>
+          <button class="btn btn-orange" onclick="send('/test/mq/lab/orderly/send','POST',{orderId:v('step-order-id'),step:parseInt(v('step-num')),stepName:v('step-name')},'step-out')">发送单步</button>
+          <div class="output" id="step-out">等待执行...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 延迟消息 ==================== -->
+    <div id="tab-delay" class="tab-panel">
+      <div class="type-header">
+        <span class="type-badge badge-delay">延迟消息</span>
+        <div class="type-summary">
+          RocketMQ 4.x 固定18个延迟级别，Broker 到时间才投递给消费者<br>
+          典型场景：下单30分钟未支付自动取消
+        </div>
+      </div>
+      <table class="concept-table">
+        <tr><th>Level</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10~14</th><th>15~18</th></tr>
+        <tr><td>延迟</td><td>1s</td><td>5s</td><td>10s</td><td>30s</td><td>1m</td><td>2m</td><td>3m</td><td>4m</td><td>5m</td><td>6~10m</td><td>20m~2h</td></tr>
+      </table>
+      <div class="cmd-card">
+        <div class="cmd-header" onclick="toggleCard(this)">
+          <span class="cmd-name">发送延迟消息</span>
+          <span class="cmd-desc">选择延迟级别，等待对应时间后消费者才收到</span>
+          <span class="ci">▾</span>
+        </div>
+        <div class="cmd-body">
+          <div class="scene-tip">💡 建议先用 Level=1（1秒），发完等1秒看控制台日志出现消费记录</div>
+          <div class="form-row">
+            <label>延迟级别</label>
+            <select id="delay-level">
+              <option value="1">1 = 1秒（测试用）</option>
+              <option value="2">2 = 5秒</option>
+              <option value="3">3 = 10秒</option>
+              <option value="4">4 = 30秒（订单取消场景）</option>
+              <option value="5">5 = 1分钟</option>
+              <option value="14">14 = 10分钟</option>
+              <option value="16">16 = 30分钟</option>
+            </select>
+          </div>
+          <div class="form-row"><label>内容</label><input id="delay-content" type="text" value="延迟消息内容"></div>
+          <button class="btn btn-blue" onclick="sendDelay()">发送延迟消息</button>
+          <div class="output" id="delay-out">等待执行...</div>
+        </div>
+      </div>
+      <div class="flow-box">发送流程：
+Producer ──消息(delayLevel=1)──▶ Broker 定时存储区（不投递）
+                                   └── 1秒后 ──▶ 正常 Topic Queue ──▶ Consumer
+
+实现原理：Broker 有18个内置延迟 Topic（SCHEDULE_TOPIC_XXXX），
+到期后转发到原始 Topic，消费者才能消费。</div>
+    </div>
+
+    <!-- ==================== 事务消息 ==================== -->
+    <div id="tab-tx" class="tab-panel">
+      <div class="type-header">
+        <span class="type-badge badge-tx">事务消息</span>
+        <div class="type-summary">
+          半消息 + 本地事务 + Broker 回查，解决分布式事务最终一致性问题
+        </div>
+      </div>
+
+      <!-- 流程图 -->
+      <div class="flow-box">Producer                         Broker                    Consumer
+  │                                   │                          │
+  │──① 发半消息（Half Message）──────▶│                          │
+  │                                   │ （Half状态：消费者看不到）│
+  │◀─② 半消息 ACK ────────────────────│                          │
+  │                                   │                          │
+  │  ③ executeLocalTransaction 被调用 │                          │
+  │    ├─ COMMIT  ────────────────────▶│── ⑤ 投递消息 ──────────▶│ ✅
+  │    ├─ ROLLBACK ───────────────────▶│── 丢弃                   │ ❌
+  │    └─ UNKNOWN ───────────────────▶│── 等待回查               │ ⏳
+  │                                   │                          │
+  │         （UNKNOWN / Producer宕机） │                          │
+  │◀──── ④ Broker 主动回查（~60s）────│                          │
+  │  checkLocalTransaction()          │                          │
+  │    ├─ 查到 COMMITTED ─────────────▶│── ⑤ 投递消息 ──────────▶│ ✅
+  │    └─ 查到 ROLLED_BACK ───────────▶│── 丢弃                   │ ❌</div>
+
+      <!-- 发送区 -->
+      <div class="cmd-card">
+        <div class="cmd-header" onclick="toggleCard(this)">
+          <span class="cmd-name">① 发送事务消息</span>
+          <span class="cmd-desc">发完自动拉取流程日志，直观看每步状态</span>
+          <span class="ci">▾</span>
+        </div>
+        <div class="cmd-body">
+          <div class="scene-tip">💡 选 UNKNOWN 后，等约 60s 观察 Broker 回查；可点「手动修改 action」模拟业务补救</div>
+          <div class="form-row">
+            <label>本地事务</label>
+            <select id="tx-action">
+              <option value="COMMIT">COMMIT — 本地事务成功，消费者收到消息</option>
+              <option value="ROLLBACK">ROLLBACK — 本地事务失败，消费者收不到</option>
+              <option value="UNKNOWN">UNKNOWN — 模拟超时，触发 Broker 回查（~60s）</option>
+            </select>
+          </div>
+          <div class="form-row"><label>业务类型</label><input id="tx-biz-type" type="text" value="ORDER_CREATE"></div>
+          <div class="form-row"><label>业务数据</label><input id="tx-payload" type="text" value="扣库存+写订单"></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
+            <button class="btn btn-orange" onclick="sendTxNew()">发送事务消息</button>
+            <button class="btn btn-gray"   onclick="txDemoAll()">一键发三种（COMMIT+ROLLBACK+UNKNOWN）</button>
+          </div>
+          <div class="output" id="tx-send-out">等待执行...</div>
+        </div>
+      </div>
+
+      <!-- 事务记录追踪区 -->
+      <div class="cmd-card">
+        <div class="cmd-header" onclick="toggleCard(this)">
+          <span class="cmd-name">② 事务流程追踪（实时查看每步日志）</span>
+          <span class="cmd-desc">发送后自动填入 txId，点刷新查看最新状态</span>
+          <span class="ci">▾</span>
+        </div>
+        <div class="cmd-body">
+          <div class="form-row">
+            <label>txId</label>
+            <input id="tx-track-id" type="text" placeholder="发送后自动填入，或手动输入">
+            <button class="btn btn-blue" onclick="pollTxRecord()">刷新</button>
+            <button class="btn btn-gray" id="tx-auto-btn" onclick="toggleAutoRefresh()">▶ 自动刷新(3s)</button>
+          </div>
+          <!-- 状态徽章 -->
+          <div id="tx-status-bar" style="display:none;margin:10px 0;padding:10px 14px;border-radius:6px;font-size:13px;font-weight:500;"></div>
+          <!-- 流程日志时间线 -->
+          <div id="tx-timeline" style="display:none;margin-top:10px">
+            <div style="font-size:12px;color:#718096;margin-bottom:6px">事务流程日志：</div>
+            <div id="tx-log-list" style="background:#0f1117;border:1px solid #2d3748;border-radius:5px;padding:10px 14px;font-family:'Courier New',monospace;font-size:12px;max-height:220px;overflow-y:auto;"></div>
+          </div>
+          <div class="output" id="tx-track-out" style="margin-top:10px">等待查询...</div>
+        </div>
+      </div>
+
+      <!-- UNKNOWN 补救区 -->
+      <div class="cmd-card">
+        <div class="cmd-header" onclick="toggleCard(this)">
+          <span class="cmd-name">③ UNKNOWN 补救场景（手动修改 action）</span>
+          <span class="cmd-desc">模拟「事务超时 → 业务修复 → 下次回查成功」的生产补救流程</span>
+          <span class="ci">▾</span>
+        </div>
+        <div class="cmd-body">
+          <div class="scene-tip" style="border-left-color:#9ae6b4;color:#9ae6b4">
+            🔄 场景：发 UNKNOWN → 等 Broker 开始回查（checkCount 增加）→ 调此接口改为 COMMIT → 下次回查消息投递
+          </div>
+          <div class="form-row">
+            <label>txId</label>
+            <input id="tx-fix-id" type="text" placeholder="填入 UNKNOWN 的 txId">
+          </div>
+          <div class="form-row">
+            <label>修改为</label>
+            <select id="tx-fix-action">
+              <option value="COMMIT">COMMIT（业务已补救成功，投递消息）</option>
+              <option value="ROLLBACK">ROLLBACK（业务确认失败，丢弃消息）</option>
+            </select>
+          </div>
+          <button class="btn btn-green" onclick="fixTxAction()">执行补救（修改 action）</button>
+          <div class="output" id="tx-fix-out">等待执行...</div>
+        </div>
+      </div>
+
+      <!-- 所有事务记录 -->
+      <div class="cmd-card">
+        <div class="cmd-header" onclick="toggleCard(this)">
+          <span class="cmd-name">④ 所有事务记录</span>
+          <span class="cmd-desc">查看本次会话内所有事务的状态</span>
+          <span class="ci">▾</span>
+        </div>
+        <div class="cmd-body">
+          <div style="display:flex;gap:8px;margin-bottom:10px">
+            <button class="btn btn-blue" onclick="loadAllTxRecords()">刷新所有记录</button>
+            <button class="btn btn-gray" onclick="clearTxRecords()">清空</button>
+          </div>
+          <div id="tx-records-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 广播消息 ==================== -->
+    <div id="tab-broadcast" class="tab-panel">
+      <div class="type-header">
+        <span class="type-badge badge-broadcast">广播消息</span>
+        <div class="type-summary">
+          广播模式（BROADCASTING）：同一消费者组内所有实例都消费<br>
+          集群模式（CLUSTERING）：同一消费者组内只有一个实例消费
+        </div>
+      </div>
+      <div class="flow-box">集群模式（CLUSTERING）：
+Topic ──消息──▶ ConsumerGroup-A
+                  ├── instance-1 ← 消费（负载均衡，只有1个实例收到）
+                  ├── instance-2    等待
+                  └── instance-3    等待
+
+广播模式（BROADCASTING）：
+Topic ──消息──▶ ConsumerGroup-B
+                  ├── instance-1 ← 都消费！
+                  ├── instance-2 ← 都消费！
+                  └── instance-3 ← 都消费！
+
+使用场景：配置变更推送、本地缓存刷新、所有节点下线预热</div>
+      <div class="cmd-card">
+        <div class="cmd-header" onclick="toggleCard(this)">
+          <span class="cmd-name">发送广播消息</span>
+          <span class="cmd-desc">单机看不出区别，多实例部署才能体现</span>
+          <span class="ci">▾</span>
+        </div>
+        <div class="cmd-body">
+          <div class="scene-tip">💡 注意：广播模式不支持重试和死信！消费失败直接丢弃。</div>
+          <div class="form-row"><label>内容</label><input id="bc-content" type="text" value="刷新所有节点的本地缓存"></div>
+          <button class="btn btn-blue" onclick="send('/test/mq/lab/broadcast/send','POST',{content:v('bc-content')},'bc-out')">发送广播消息</button>
+          <div class="output" id="bc-out">等待执行...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 死信队列 ==================== -->
+    <div id="tab-dlq" class="tab-panel">
+      <div class="type-header">
+        <span class="type-badge badge-dlq">死信队列 DLQ</span>
+        <div class="type-summary">
+          消费失败超过 maxReconsumeTimes 次后，消息自动进入死信 Topic<br>
+          命名规则：<code>%DLQ%{consumerGroupName}</code>
+        </div>
+      </div>
+      <div class="flow-box">消费失败流程：
+onMessage() 抛出异常
+  └─▶ 第1次重试（10s后）
+       └─▶ 第2次重试（30s后）
+            └─▶ 超过 maxReconsumeTimes(2次)
+                 └─▶ 进入死信 Topic: %DLQ%mq-lab-dlq-group
+                      └─▶ DlqHandlerConsumer 消费 → 记录DB + 告警</div>
+      <div class="cmd-card">
+        <div class="cmd-header" onclick="toggleCard(this)">
+          <span class="cmd-name">触发死信队列</span>
+          <span class="cmd-desc">消费者会故意抛异常，超过重试次数后进入死信</span>
+          <span class="ci">▾</span>
+        </div>
+        <div class="cmd-body">
+          <div class="scene-tip">💡 发完后等待约1分钟（2次重试），控制台会出现 ERROR 日志（死信消费者打印）</div>
+          <div class="form-row"><label>内容</label><input id="dlq-content" type="text" value="死信测试消息"></div>
+          <button class="btn btn-red" onclick="send('/test/mq/lab/dlq/send','POST',{content:v('dlq-content')},'dlq-out')">触发死信</button>
+          <div class="output" id="dlq-out">等待执行...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 概念速查 ==================== -->
+    <div id="tab-concept" class="tab-panel">
+      <div class="type-header">
+        <span class="type-badge badge-concept">概念速查</span>
+        <div class="type-summary">本练习模块所有 Topic、Tag、ConsumerGroup 及核心概念</div>
+      </div>
+
+      <button class="btn btn-orange" style="margin-bottom:16px" onclick="loadConcepts()">加载当前配置</button>
+      <div class="output" id="concept-out" style="max-height:none; min-height:100px">点击上方按钮加载...</div>
+
+      <h3 style="color:#f6ad55;margin:20px 0 12px">消息模型对比</h3>
+      <table class="concept-table">
+        <tr><th>维度</th><th>集群 CLUSTERING</th><th>广播 BROADCASTING</th></tr>
+        <tr><td>消费方式</td><td>同组内负载均衡，每条消息只有1个实例消费</td><td>同组内所有实例都消费</td></tr>
+        <tr><td>重试</td><td>✅ 支持</td><td>❌ 不支持</td></tr>
+        <tr><td>死信</td><td>✅ 支持</td><td>❌ 不支持</td></tr>
+        <tr><td>适用场景</td><td>订单处理、支付通知</td><td>配置刷新、缓存清理</td></tr>
+      </table>
+
+      <h3 style="color:#f6ad55;margin:20px 0 12px">消费模式对比</h3>
+      <table class="concept-table">
+        <tr><th>维度</th><th>并发 CONCURRENTLY</th><th>顺序 ORDERLY</th></tr>
+        <tr><td>消费方式</td><td>多线程并发，高吞吐</td><td>同一队列串行，保证顺序</td></tr>
+        <tr><td>失败处理</td><td>重试后进死信</td><td>阻塞重试，不进死信</td></tr>
+        <tr><td>适用场景</td><td>大部分业务场景</td><td>订单流转、账户操作</td></tr>
+      </table>
+
+      <h3 style="color:#f6ad55;margin:20px 0 12px">发送模式选型</h3>
+      <table class="concept-table">
+        <tr><th>模式</th><th>可靠性</th><th>吞吐量</th><th>适用场景</th></tr>
+        <tr><td><span class="tag tag-blue">同步</span></td><td>⭐⭐⭐</td><td>⭐⭐</td><td>支付通知、重要业务事件</td></tr>
+        <tr><td><span class="tag tag-green">异步</span></td><td>⭐⭐</td><td>⭐⭐⭐</td><td>用户行为日志、搜索同步</td></tr>
+        <tr><td><span class="tag tag-yellow">单向</span></td><td>⭐</td><td>⭐⭐⭐⭐</td><td>埋点、监控上报</td></tr>
+        <tr><td><span class="tag tag-red">事务</span></td><td>⭐⭐⭐⭐</td><td>⭐</td><td>跨服务数据一致性</td></tr>
+      </table>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const BASE = '/test/mq/lab';
+function randId() { return Math.floor(Math.random()*9000+1000); }
+function v(id) { return document.getElementById(id).value; }
+function v2(id, val) { document.getElementById(id).value = val; }
+
+async function send(path, method, params, outId) {
+  const out = document.getElementById(outId);
+  out.className = 'output';
+  out.textContent = '发送中...';
+  try {
+    let url = path, opts = { method, headers: {'Content-Type':'application/json'} };
+    if (method === 'GET') {
+      url += '?' + new URLSearchParams(params).toString();
+    } else {
+      // 参数放 query string（Controller 用 @RequestParam）
+      url += '?' + new URLSearchParams(params).toString();
+    }
+    const r = await fetch(url, opts);
+    const json = await r.json();
+    if (json.code === 200 || json.code === 0) {
+      out.textContent = JSON.stringify(json.data, null, 2);
+    } else {
+      out.className = 'output error';
+      out.textContent = 'Error: ' + (json.msg || JSON.stringify(json));
+    }
+  } catch(e) {
+    out.className = 'output error';
+    out.textContent = 'Error: ' + e.message;
+  }
+}
+
+async function compareAll() {
+  const out = document.getElementById('compare-out');
+  out.className = 'output';
+  out.textContent = '发送中...\n';
+  const types = [
+    {label:'同步', url: BASE+'/normal/sync?tag=NOTIFY&content=对比测试-同步'},
+    {label:'异步', url: BASE+'/normal/async?tag=NOTIFY&content=对比测试-异步'},
+    {label:'单向', url: BASE+'/normal/oneway?content=对比测试-单向'},
+  ];
+  for (const t of types) {
+    const t0 = Date.now();
+    try {
+      const r = await fetch(t.url, {method:'POST'});
+      const j = await r.json();
+      out.textContent += `[${t.label}] 耗时=${Date.now()-t0}ms  结果=${JSON.stringify(j.data)}\n`;
+    } catch(e) {
+      out.textContent += `[${t.label}] 失败: ${e.message}\n`;
+    }
+  }
+}
+
+async function orderFullFlow() {
+  const orderId = v('order-id') || 'ORDER-' + randId();
+  v2('order-id', orderId);
+  const out = document.getElementById('order-flow-out');
+  out.className = 'output'; out.textContent = '发送中...\n';
+  const r = await fetch(BASE+'/orderly/full-flow?orderId='+encodeURIComponent(orderId), {method:'POST'});
+  const j = await r.json();
+  out.textContent = JSON.stringify(j.data, null, 2);
+}
+
+async function sendDelay() {
+  const level = v('delay-level'), content = v('delay-content');
+  await send(BASE+'/delay/send', 'POST', {delayLevel:level, content}, 'delay-out');
+  // 显示倒计时
+  const delays = ['','1s','5s','10s','30s','1m','2m','3m','4m','5m','6m','7m','8m','9m','10m','20m','30m','1h','2h'];
+  const out = document.getElementById('delay-out');
+  const tip = `\n\n⏰ 等待 ${delays[level] || '?'} 后查看控制台消费日志`;
+  out.textContent += tip;
+}
+
+// ===================== 事务消息可视化函数 =====================
+let txAutoTimer = null;
+
+async function sendTxNew() {
+  const action  = v('tx-action');
+  const payload = v('tx-payload');
+  const bizType = v('tx-biz-type');
+  const out = document.getElementById('tx-send-out');
+  out.className = 'output'; out.textContent = '发送中...';
+  try {
+    const r = await fetch(`/test/mq/tx/send?action=${encodeURIComponent(action)}&bizType=${encodeURIComponent(bizType)}&payload=${encodeURIComponent(payload)}`, {method:'POST'});
+    const j = await r.json();
+    if (j.code === 200 || j.code === 0) {
+      const d = j.data;
+      out.textContent = JSON.stringify(d, null, 2);
+      v2('tx-track-id', d.txId);
+      v2('tx-fix-id', d.txId);
+      await renderTxRecord(d.txId);
+      if (action === 'UNKNOWN') {
+        out.textContent += '\n\n⏳ UNKNOWN：已自动开启 3s 刷新，等待 Broker 回查（约60s）';
+        startAutoRefresh();
+      }
+    } else {
+      out.className = 'output error';
+      out.textContent = 'Error: ' + (j.msg || JSON.stringify(j));
+    }
+  } catch(e) {
+    out.className = 'output error';
+    out.textContent = 'Error: ' + e.message;
+  }
+}
+
+async function txDemoAll() {
+  const out = document.getElementById('tx-send-out');
+  out.className = 'output'; out.textContent = '发送三条事务消息（COMMIT+ROLLBACK+UNKNOWN）...\n';
+  try {
+    const r = await fetch('/test/mq/tx/demo/all', {method:'POST'});
+    const j = await r.json();
+    if (j.code === 200 || j.code === 0) {
+      const txs = j.data.transactions;
+      out.textContent = j.data.tip + '\n\n';
+      txs.forEach(t => { out.textContent += `[${t.action}]  txId=${t.txId}  halfMsgId=${t.halfMsgId}\n`; });
+      if (txs.length > 0) { v2('tx-track-id', txs[0].txId); v2('tx-fix-id', txs[0].txId); }
+      await loadAllTxRecords();
+    } else {
+      out.className = 'output error';
+      out.textContent = 'Error: ' + j.msg;
+    }
+  } catch(e) {
+    out.className = 'output error';
+    out.textContent = 'Error: ' + e.message;
+  }
+}
+
+async function pollTxRecord() {
+  const txId = v('tx-track-id').trim();
+  if (!txId) return;
+  await renderTxRecord(txId);
+}
+
+async function renderTxRecord(txId) {
+  const trackOut  = document.getElementById('tx-track-out');
+  const statusBar = document.getElementById('tx-status-bar');
+  const timeline  = document.getElementById('tx-timeline');
+  const logList   = document.getElementById('tx-log-list');
+  if (!trackOut) return;
+  try {
+    const r = await fetch(`/test/mq/tx/record/${txId}`);
+    const j = await r.json();
+    if (j.code === 200 || j.code === 0) {
+      const d = j.data;
+      // 状态徽章颜色
+      const colors = { INIT:'#744210', COMMITTED:'#1a4731', ROLLED_BACK:'#742a2a' };
+      const labels = { INIT:'⏳ INIT（等待确认）', COMMITTED:'✅ COMMITTED（已提交，消费者收到消息）', ROLLED_BACK:'❌ ROLLED_BACK（已回滚，消息被丢弃）' };
+      statusBar.style.cssText = `display:block;margin:10px 0;padding:10px 14px;border-radius:6px;font-size:13px;font-weight:500;background:${colors[d.status]||'#2d3748'}`;
+      statusBar.innerHTML = `
+        <span>${labels[d.status] || d.status}</span> &nbsp;|&nbsp;
+        txId: <code style="color:#f6ad55">${d.txId}</code> &nbsp;|&nbsp;
+        action: <strong>${d.action}</strong> &nbsp;|&nbsp;
+        回查次数: <strong style="color:${d.checkCount>0?'#fbd38d':'#a0aec0'}">${d.checkCount}</strong> &nbsp;|&nbsp;
+        bizType: ${d.bizType}`;
+      // 流程日志时间线
+      timeline.style.display = 'block';
+      logList.innerHTML = '';
+      (d.flowLogs || []).forEach(log => {
+        const div = document.createElement('div');
+        div.style.cssText = 'padding:3px 0;border-bottom:1px solid #1a1d2e;color:' +
+          (log.includes('COMMIT') || log.includes('✅') ? '#68d391' :
+           log.includes('ROLLBACK') || log.includes('❌') ? '#fc8181' :
+           log.includes('回查') || log.includes('⏳') ? '#fbd38d' : '#a0aec0');
+        div.textContent = log;
+        logList.appendChild(div);
+      });
+      logList.scrollTop = logList.scrollHeight;
+      trackOut.textContent = `status=${d.status}  action=${d.action}  checkCount=${d.checkCount}  updateTime=${d.updateTime}`;
+      // 终态时停止自动刷新
+      if (d.status !== 'INIT') stopAutoRefresh();
+    } else {
+      trackOut.textContent = j.msg || '未找到记录: ' + txId;
+    }
+  } catch(e) {
+    trackOut.textContent = 'Error: ' + e.message;
+  }
+}
+
+function startAutoRefresh() {
+  if (txAutoTimer) return;
+  const btn = document.getElementById('tx-auto-btn');
+  if (btn) { btn.textContent = '■ 停止自动刷新'; btn.style.background = '#742a2a'; }
+  txAutoTimer = setInterval(pollTxRecord, 3000);
+}
+function stopAutoRefresh() {
+  if (txAutoTimer) { clearInterval(txAutoTimer); txAutoTimer = null; }
+  const btn = document.getElementById('tx-auto-btn');
+  if (btn) { btn.textContent = '▶ 自动刷新(3s)'; btn.style.background = ''; }
+}
+function toggleAutoRefresh() { txAutoTimer ? stopAutoRefresh() : startAutoRefresh(); }
+
+async function fixTxAction() {
+  const txId = v('tx-fix-id').trim(), newAction = v('tx-fix-action');
+  const out = document.getElementById('tx-fix-out');
+  if (!txId) { out.textContent = '请填入 txId'; return; }
+  out.className = 'output'; out.textContent = '执行中...';
+  const r = await fetch(`/test/mq/tx/change-action?txId=${encodeURIComponent(txId)}&newAction=${newAction}`, {method:'POST'});
+  const j = await r.json();
+  out.textContent = JSON.stringify(j.data, null, 2);
+  v2('tx-track-id', txId);
+  await renderTxRecord(txId);
+}
+
+async function loadAllTxRecords() {
+  const r = await fetch('/test/mq/tx/records');
+  const j = await r.json();
+  const container = document.getElementById('tx-records-list');
+  if (!container) return;
+  container.innerHTML = '';
+  const list = (j.data || []).slice().reverse();
+  if (!list.length) { container.innerHTML = '<div style="color:#718096;font-size:13px">暂无记录</div>'; return; }
+  const bgMap = { INIT:'#744210', COMMITTED:'#276749', ROLLED_BACK:'#742a2a' };
+  const borderMap = { INIT:'#c05621', COMMITTED:'#38a169', ROLLED_BACK:'#9b2c2c' };
+  list.forEach(d => {
+    const div = document.createElement('div');
+    div.style.cssText = `margin-bottom:8px;background:#0f1117;border:1px solid ${borderMap[d.status]||'#4a5568'};border-radius:6px;padding:10px 14px;cursor:pointer`;
+    div.onclick = () => { v2('tx-track-id', d.txId); v2('tx-fix-id', d.txId); renderTxRecord(d.txId); };
+    div.innerHTML = `
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <span style="background:${bgMap[d.status]||'#2d3748'};padding:2px 10px;border-radius:12px;font-size:12px">${d.status}</span>
+        <code style="color:#f6ad55">${d.txId}</code>
+        <span style="color:#a0aec0;font-size:12px">action=<strong>${d.action}</strong></span>
+        <span style="color:${d.checkCount>0?'#fbd38d':'#718096'};font-size:12px">回查${d.checkCount}次</span>
+        <span style="color:#718096;font-size:12px">${d.bizType}</span>
+        <span style="color:#4a5568;font-size:11px">${d.updateTime}</span>
+      </div>
+      <div style="margin-top:4px;font-family:'Courier New',monospace;font-size:11px;color:#718096">${(d.flowLogs||[]).slice(-1)[0]||''}</div>`;
+    container.appendChild(div);
+  });
+}
+
+async function clearTxRecords() {
+  await fetch('/test/mq/tx/records', {method:'DELETE'});
+  document.getElementById('tx-records-list').innerHTML = '<div style="color:#718096;font-size:13px">已清空</div>';
+  stopAutoRefresh();
+}
+// ===================== 事务消息可视化函数 END =====================
+
+// 旧函数保留兼容
+async function sendTx() { await sendTxNew(); }
+async function txAll() { await txDemoAll(); }
+
+async function loadConcepts() {
+  const out = document.getElementById('concept-out');
+  out.textContent = '加载中...';
+  const r = await fetch(BASE + '/concepts');
+  const j = await r.json();
+  out.textContent = JSON.stringify(j.data, null, 2);
+}
+
+function switchTab(name) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  event.currentTarget.classList.add('active');
+}
+
+function toggleCard(header) {
+  header.classList.toggle('collapsed');
+  const body = header.nextElementSibling;
+  body.style.display = header.classList.contains('collapsed') ? 'none' : 'block';
+}
+
+// 连接检查
+fetch('/test/actuator/health').then(r=>r.json()).then(j=>{
+  const el = document.getElementById('connStatus');
+  el.textContent = j.status === 'UP' ? '✅ 服务正常' : '⚠️ '+j.status;
+  el.style.color = j.status === 'UP' ? '#68d391' : '#fc8181';
+}).catch(()=>{
+  document.getElementById('connStatus').textContent = '❌ 服务未启动';
+  document.getElementById('connStatus').style.color = '#fc8181';
+});
+</script>
+</body>
+</html>

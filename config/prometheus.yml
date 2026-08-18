@@ -1,0 +1,62 @@
+# Prometheus 主配置：由 Docker 挂载到 /etc/prometheus/prometheus.yml
+# 模型：Prometheus 主动拉取（Pull）；Java 用 actuator，中间件用各自 exporter
+
+global:
+  # 默认抓取周期；单机练习 15s 足够，过短会加重各服务 actuator 开销
+  scrape_interval: 15s
+  # 告警规则计算周期，通常与 scrape_interval 一致
+  evaluation_interval: 15s
+
+alerting:
+  # 练习场未接 Alertmanager；规则仍会在 UI Status→Rules 里算，只是不发通知
+  alertmanagers: []
+
+rule_files:
+  # 与 docker-compose 里第二个 volume 对应
+  - /etc/prometheus/prometheus-alerts.yml
+
+scrape_configs:
+  # ---------- Java 应用（宿主机 IDEA）----------
+  - job_name: mall-apps
+    # Micrometer PrometheusRegistry 暴露的路径（需 management.endpoints 已暴露 prometheus）
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          # Java 跑在宿主机 IDEA，Prometheus 在容器内 → 用 host.docker.internal 回打本机
+          - host.docker.internal:9000   # mall-gateway
+          - host.docker.internal:8081   # mall-user
+          - host.docker.internal:8082   # mall-goods
+          - host.docker.internal:8083   # mall-order
+          - host.docker.internal:8084   # mall-payment
+          - host.docker.internal:8085   # mall-canal
+          - host.docker.internal:8090   # mall-third-mock
+        labels:
+          # 额外静态标签（与各服务 management.metrics.tags.env 可并存）
+          env: dev
+
+  # ---------- MySQL：mysqld-exporter:9104（需 mysql 容器已起）----------
+  - job_name: mysql
+    static_configs:
+      - targets:
+          - mysqld-exporter:9104
+        labels:
+          component: mysql
+          env: dev
+
+  # ---------- Redis：redis-exporter:9121 ----------
+  - job_name: redis
+    static_configs:
+      - targets:
+          - redis-exporter:9121
+        labels:
+          component: redis
+          env: dev
+
+  # ---------- RocketMQ：rocketmq-exporter:5557（需 profile mq）----------
+  - job_name: rocketmq
+    static_configs:
+      - targets:
+          - rocketmq-exporter:5557
+        labels:
+          component: rocketmq
+          env: dev

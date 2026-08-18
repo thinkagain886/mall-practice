@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mall Practice 秒杀商城</title>
+  <link rel="stylesheet" href="/css/mall.css" />
+</head>
+<body>
+  <header class="topbar" id="topbar" hidden>
+    <a class="logo" href="#/goods">秒杀商城</a>
+    <nav>
+      <a href="#/goods" data-nav="goods">商品</a>
+      <a href="#/orders" data-nav="orders">订单</a>
+      <a href="#/me" data-nav="me">我的</a>
+    </nav>
+    <div class="top-right">
+      <span id="hello"></span>
+      <button type="button" class="linkish" id="btn-logout">退出</button>
+    </div>
+  </header>
+  <main id="app"></main>
+  <div class="toast" id="toast" hidden></div>
+  <script src="/js/mall.js"></script>
+</body>
+</html>

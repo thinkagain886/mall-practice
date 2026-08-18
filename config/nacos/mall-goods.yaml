@@ -1,0 +1,58 @@
+# DataId = mall-goods.yaml | Group = DEFAULT_GROUP | YAML
+
+server:
+  port: 8082
+
+spring:
+  datasource:
+    url: jdbc:mysql://127.0.0.1:3309/mall?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+    username: root
+    password: root123
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      password: redis123
+
+rocketmq:
+  name-server: 127.0.0.1:9876
+
+mall:
+  mq:
+    enabled: false
+  security:
+    internal-token:
+      enabled: true
+      value: mall-practice-internal-token
+      header: X-Internal-Token
+  goods:
+    cache:
+      local-max-size: 1000
+      local-ttl-seconds: 60
+      redis-ttl-minutes: 30
+      redis-null-ttl-minutes: 5
+    # 详情按概率 HTTP 500（Nginx→Gateway→/goods/{id}）；0=关
+    fault:
+      detail-error-rate: 0.3
+
+redisson:
+  single-server-config:
+    address: redis://127.0.0.1:6379
+    password: redis123
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: mall-goods
+      env: dev
+    # all:true 避免带点号的 meter 名在 Nacos YAML 里丢绑定；真正兜底见 mall-common MeterFilter
+    distribution:
+      percentiles-histogram:
+        all: true

@@ -1,0 +1,16 @@
+---
+description: Mall-Practice 全局编码约束
+alwaysApply: true
+---
+
+# Mall-Practice
+
+- 包名 `com.mall.*`，Servlet API 用 `jakarta.*`
+- Controller 返回 `com.mall.common.result.Result`
+- 业务失败抛 `BizException`，不要 `printStackTrace` / `System.out`
+- DTO/消息体优先 Java 21 Record
+- IO 异步用虚拟线程；秒杀热路径用有界平台线程池
+- 配置走 `@ConfigurationProperties` 或 `@Value`，禁止硬编码密钥
+- 日志带 `traceId,userId,goodsId,orderNo,costMs`（有则打）
+- 一次对话只实现当前切片，不要提前写下一刀业务
+- **注释**：新增/改动的 Java 与配置（yml/yaml/json 可写处、docker-compose、脚本）都要加中文注释——写「干什么 / 解决啥 / 和上下游关系」，避免只重复键名；类与非显然 public 方法用 Javadoc 风格；配置块用行内 `#`

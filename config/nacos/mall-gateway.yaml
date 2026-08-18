@@ -1,0 +1,228 @@
+# DataId = mall-gateway.yaml | Group = nacos | 格式 YAML
+# 粘贴到 Nacos 后由 Gateway 拉取；本地 application.yml 只留连 Nacos
+# 改完要「发布」；多数项需重启 Gateway 才生效（本仓未做 @RefreshScope）
+
+# 网关进程监听端口（Nginx 的 /api 反代到这里）
+server:
+  # HTTP 端口 9000
+  port: 9000
+
+# Spring / Spring Cloud 根节点
+spring:
+  # Spring Cloud 相关
+  cloud:
+    # LoadBalancer：配合 lb:// 从 Nacos 选实例
+    loadbalancer:
+      # true = 启用；false 则 lb:// 无法正确选实例
+      enabled: true
+    # Sentinel 传输层：只负责连 Dashboard，不是 QPS 数值
+    sentinel:
+      # 客户端 ↔ Dashboard 通信
+      transport:
+        # Dashboard 地址；Gateway 主动连过去上报心跳/监控
+        dashboard: 127.0.0.1:8858
+        # 本机开一个端口给 Dashboard 回连拉规则（Order 用 8720，勿冲突）
+        port: 8719
+    # Spring Cloud Gateway（WebFlux）
+    gateway:
+      # Gateway Server 配置块
+      server:
+        # 基于 WebFlux 的实现
+        webflux:
+          # 转发下游时用的 HTTP 客户端
+          httpclient:
+            # 与下游建连超时（毫秒）
+            connect-timeout: 1000
+            # 等待下游完整响应的超时
+            response-timeout: 3s
+          # 路由定义列表（按顺序匹配，命中即走该条）
+          routes:
+            # ----- 路由：用户服务 -----
+            - id: mall-user
+              # 负载均衡到 Nacos 服务名 mall-user
+              uri: lb://mall-user
+              # 匹配条件（需同时满足）
+              predicates:
+                # 路径前缀 /api/user/**
+                - Path=/api/user/**
+                # 允许的 HTTP 方法（含 OPTIONS 预检）
+                - Method=GET,POST,PUT,DELETE,OPTIONS
+              # 命中后应用的过滤器（从上到下）
+              filters:
+                # 去掉路径第一段 /api，下游收到 /user/...
+                - StripPrefix=1
+                # 内置重试过滤器
+                - name: Retry
+                  # Retry 参数
+                  args:
+                    # 最多再试 2 次（合计最多 3 次请求）
+                    retries: 2
+                    # 仅这些状态码触发重试
+                    statuses: BAD_GATEWAY,GATEWAY_TIMEOUT
+                    # 仅 GET 重试（避免写操作重复）
+                    methods: GET
+                    # 退避策略
+                    backoff:
+                      # 第一次重试前等待
+                      firstBackoff: 50ms
+                      # 退避上限
+                      maxBackoff: 200ms
+                      # 每次等待 × factor
+                      factor: 2
+                      # false = 不按「上次实际等待」叠加，按公式算
+                      basedOnPreviousValue: false
+            # ----- 路由：商品服务 -----
+            - id: mall-goods
+              # 负载均衡到 mall-goods
+              uri: lb://mall-goods
+              predicates:
+                # 路径 /api/goods/**
+                - Path=/api/goods/**
+              filters:
+                # /api/goods/x → /goods/x
+                - StripPrefix=1
+                - name: Retry
+                  args:
+                    # 重试次数
+                    retries: 2
+                    # 触发重试的状态
+                    statuses: BAD_GATEWAY,GATEWAY_TIMEOUT
+                    # 仅 GET
+                    methods: GET
+                    backoff:
+                      # 首次退避
+                      firstBackoff: 50ms
+                      # 最大退避
+                      maxBackoff: 200ms
+                      # 退避倍数
+                      factor: 2
+                      # 是否基于上次等待值
+                      basedOnPreviousValue: false
+            # ----- 路由：订单/秒杀（不配 Retry，防重复下单）-----
+            - id: mall-order
+              # 负载均衡到 mall-order
+              uri: lb://mall-order
+              predicates:
+                # 路径 /api/order/**
+                - Path=/api/order/**
+              filters:
+                # /api/order/seckill → /order/seckill
+                - StripPrefix=1
+            # ----- 路由：支付 -----
+            - id: mall-payment
+              # 负载均衡到 mall-payment
+              uri: lb://mall-payment
+              predicates:
+                # 路径 /api/pay/**
+                - Path=/api/pay/**
+              filters:
+                # 去前缀 /api
+                - StripPrefix=1
+                # 自定义路由级验签 Filter（工厂名 Signature）
+                - name: Signature
+                  args:
+                    # false = 本路由不验签（与下方 mall.gateway.signature 配合）
+                    enabled: false
+            # ----- 路由：第三方 Mock -----
+            - id: mall-third-mock
+              # 负载均衡到 mall-third-mock
+              uri: lb://mall-third-mock
+              predicates:
+                # 路径 /api/mock/**
+                - Path=/api/mock/**
+              filters:
+                # 去前缀 /api
+                - StripPrefix=1
+            # ----- 路由：开发测试模块（勿部署生产）-----
+            - id: mall-test
+              uri: lb://mall-test
+              predicates:
+                - Path=/api/test/**
+              filters:
+                # /api/test/redis/lab → /test/redis/lab
+                - StripPrefix=1
+
+# 本仓业务配置前缀（Filter / SentinelGatewayConfig 读取）
+mall:
+  # JWT 验签
+  jwt:
+    # HMAC 密钥，必须与 mall-user 签发 Access Token 时相同
+    secret: mall-practice-jwt-secret-key-256bit-please-change
+  # 网关横切配置 → GatewayAuthProperties
+  gateway:
+    # GlobalAuthFilter：这些路径不验 JWT
+    whitelist:
+      # 登录
+      - /api/user/login
+      # 注册
+      - /api/user/register
+      # 用 Refresh Token 换 Access Token
+      - /api/user/refresh
+      # 微信支付回调（第三方无你们的 JWT）
+      - /api/pay/notify/wx
+      # 健康检查/监控端点
+      - /actuator
+      # 开发测试模块（redis练习台等，无需登录）
+      - /api/test/**
+    # 启动时装入 Sentinel 网关规则的阈值（进程内限流，非 Dashboard）
+    sentinel:
+      # 秒杀 API 组 QPS（资源名 seckill_api）
+      seckill-qps: 50
+      # 商品 API 组 QPS（goods_api）
+      goods-qps: 200
+      # 用户 API 组 QPS（user_api）
+      user-qps: 100
+      # 统计窗口秒数（通常 1 = 每秒）
+      interval-sec: 1
+      # 秒杀按该请求头做热点参数限流（鉴权后才有）
+      seckill-param-header: X-User-Id
+    # 灰度：GrayMarkGlobalFilter + GrayRoundRobinLoadBalancer
+    gray:
+      # true = 启用灰度逻辑
+      enabled: true
+      # 无 version=gray 实例时，灰度用户是否回落 release
+      fallback-to-release: true
+      # 走灰度的用户 id 列表；空 = 全员 release
+      user-ids: []
+      # 流量标请求头名
+      header: X-Gray-Flag
+    # 内部票：InternalTokenGlobalFilter 注入，下游校验
+    internal-token:
+      # true = 注入并要求下游校验
+      enabled: true
+      # 票面值（网关与下游 yml 须一致）
+      value: mall-practice-internal-token
+      # 请求头名
+      header: X-Internal-Token
+    # 支付签名（SignatureGatewayFilterFactory）
+    signature:
+      # 全局开关；路由 args.enabled 也可覆盖
+      enabled: false
+      # 签名密钥：期望 X-Sign = MD5(path + secret)
+      secret: mall-practice-pay-sign-secret
+      # 客户端签名头名
+      header: X-Sign
+
+# Spring Boot Actuator
+management:
+  # 端点
+  endpoints:
+    # Web 暴露
+    web:
+      # 暴露范围
+      exposure:
+        # 练习环境暴露全部；生产应收窄如 health,prometheus
+        include: "*"
+  # Micrometer 指标
+  metrics:
+    # 指标公共标签
+    tags:
+      # 应用名标签
+      application: mall-gateway
+      # 环境标签
+      env: dev
+    # 打开 HTTP 直方图桶，Grafana 才能算 P99（histogram_quantile）
+    # all:true 避免带点号的 meter 名在 Nacos YAML 里丢绑定；真正兜底见 mall-common MeterFilter
+    distribution:
+      percentiles-histogram:
+        all: true

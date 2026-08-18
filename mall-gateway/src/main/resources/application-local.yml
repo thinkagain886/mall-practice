@@ -1,0 +1,81 @@
+# 离线兜底：NACOS_ENABLED=false + profile=local（直连，无 lb）
+spring:
+  cloud:
+    loadbalancer:
+      enabled: true
+    gateway:
+      server:
+        webflux:
+          httpclient:
+            connect-timeout: 1000
+            response-timeout: 3s
+          routes:
+            - id: mall-user
+              uri: http://127.0.0.1:8081
+              predicates:
+                - Path=/api/user/**
+              filters:
+                - StripPrefix=1
+            - id: mall-goods
+              uri: http://127.0.0.1:8082
+              predicates:
+                - Path=/api/goods/**
+              filters:
+                - StripPrefix=1
+            - id: mall-order
+              uri: http://127.0.0.1:8083
+              predicates:
+                - Path=/api/order/**
+              filters:
+                - StripPrefix=1
+            - id: mall-payment
+              uri: http://127.0.0.1:8084
+              predicates:
+                - Path=/api/pay/**
+              filters:
+                - StripPrefix=1
+            - id: mall-third-mock
+              uri: http://127.0.0.1:8090
+              predicates:
+                - Path=/api/mock/**
+              filters:
+                - StripPrefix=1
+mall:
+  jwt:
+    secret: mall-practice-jwt-secret-key-256bit-please-change
+  gateway:
+    whitelist:
+      - /api/user/login
+      - /api/user/register
+      - /api/user/refresh
+      - /api/pay/notify/wx
+      - /actuator
+    internal-token:
+      enabled: true
+      value: mall-practice-internal-token
+      header: X-Internal-Token
+    gray:
+      enabled: false
+    signature:
+      enabled: false
+      secret: mall-practice-pay-sign-secret
+      header: X-Sign
+    sentinel:
+      seckill-qps: 50
+      goods-qps: 200
+      user-qps: 100
+      interval-sec: 1
+      seckill-param-header: X-User-Id
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"
+  metrics:
+    tags:
+      application: mall-gateway
+      env: dev
+    # all:true 避免带点号的 meter 名在 Nacos YAML 里丢绑定；真正兜底见 mall-common MeterFilter
+    distribution:
+      percentiles-histogram:
+        all: true

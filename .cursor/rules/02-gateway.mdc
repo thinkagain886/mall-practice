@@ -1,0 +1,11 @@
+---
+description: 网关必须 WebFlux，禁止 MVC
+globs: "mall-gateway/**"
+alwaysApply: false
+---
+
+# Gateway
+
+- 不要引入 `spring-boot-starter-web`
+- Filter 返回 `Mono`，禁止阻塞调用（JDBC/Thread.sleep）
+- 鉴权失败 401；Sentinel 限流 429，body 用统一 Result JSON

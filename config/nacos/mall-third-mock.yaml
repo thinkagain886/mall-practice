@@ -1,0 +1,25 @@
+# DataId = mall-third-mock.yaml | Group = DEFAULT_GROUP | YAML
+
+server:
+  port: 8090
+
+mall:
+  security:
+    internal-token:
+      enabled: true
+      value: mall-practice-internal-token
+      header: X-Internal-Token
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"
+  metrics:
+    tags:
+      application: mall-third-mock
+      env: dev
+    # all:true 避免带点号的 meter 名在 Nacos YAML 里丢绑定；真正兜底见 mall-common MeterFilter
+    distribution:
+      percentiles-histogram:
+        all: true

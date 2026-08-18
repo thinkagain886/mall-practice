@@ -1,0 +1,315 @@
+name: mall-practice
+
+services:
+  mysql:
+    image: mysql:8.0
+    pull_policy: never
+    # canal profile 单独 up 时也要有库，否则 depends_on mysql 会报 undefined service
+    profiles: ["core", "canal"]
+    ports:
+      - "3309:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: mall
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --log-bin=mysql-bin
+      - --binlog-format=ROW
+      - --binlog-row-image=FULL
+      - --server-id=1
+      - --default-authentication-plugin=mysql_native_password
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot123"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  redis:
+    image: redis:7.4.2
+    pull_policy: never
+    profiles: ["core"]
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "redis123"]
+    volumes:
+      - redis-data:/data
+
+  nacos:
+    image: nacos/nacos-server:v2.4.3
+    pull_policy: missing
+    profiles: ["core"]
+    ports:
+      - "8848:8848"
+      - "9848:9848"
+    environment:
+      MODE: standalone
+      # 本机 IDEA 连 Docker Nacos：必须让 gRPC 通告 127.0.0.1。
+      # PREFER_HOST_MODE=hostname 时通告容器 hostname，宿主机解析不到 → getConfig 为空
+      # （控制台/HTTP 仍正常，Spring 却拉不到 yaml，后面才炸 mall.jwt.secret）
+      PREFER_HOST_MODE: ip
+      NACOS_SERVER_IP: 127.0.0.1
+      JVM_XMS: 256m
+      JVM_XMX: 256m
+    volumes:
+      # 嵌入式库持久化；否则 recreate 容器会丢控制台已贴的配置
+      - nacos-data:/home/nacos/data
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  namesrv:
+    image: apache/rocketmq:5.3.1
+    # Canal 官方直出 MQ 时 canal-server 必须能解析 namesrv
+    profiles: ["mq", "canal"]
+    ports:
+      - "9876:9876"
+    environment:
+      JAVA_OPT_EXT: "-Xms256m -Xmx256m"
+    command: sh mqnamesrv
+
+  broker:
+    image: apache/rocketmq:5.3.1
+    profiles: ["mq", "canal"]
+    ports:
+      - "10909:10909"
+      - "10911:10911"
+      - "10912:10912"
+    environment:
+      NAMESRV_ADDR: namesrv:9876
+      JAVA_OPT_EXT: "-Xms256m -Xmx256m"
+      # BROKER_IP：Broker 向 NameServer 通告的对外地址
+      # 宿主机 Java(IDEA) 和 exporter 容器都要能连到这个 IP 的 10911 端口
+      # 填写宿主机在局域网的 IP（即 ipconfig 中 WLAN/以太网的 IPv4 地址），两端均可达
+      # 宿主机 Java 与 Docker 内 canal-server 都要连上 Broker
+      # host.docker.internal：容器指向宿主机；Windows Docker Desktop 宿主机也能解析
+      BROKER_IP: ${BROKER_IP:-host.docker.internal}
+    volumes:
+      # 模板 conf（不含 brokerIP1），启动时由 entrypoint 动态写入
+      - ./config/rocketmq-broker.conf:/home/rocketmq/rocketmq-5.3.1/conf/broker-tpl.conf:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # 将模板复制到可写路径，追加 brokerIP1，再启动 broker
+    command: >
+      sh -c "cp /home/rocketmq/rocketmq-5.3.1/conf/broker-tpl.conf /tmp/broker.conf
+      && echo 'brokerIP1='$$BROKER_IP >> /tmp/broker.conf
+      && sh mqbroker -n namesrv:9876 -c /tmp/broker.conf"
+    depends_on:
+      - namesrv
+
+  nginx:
+    image: nginx:1.27-alpine
+    pull_policy: missing
+    profiles: ["web", "edge"]
+    ports:
+      - "80:80"
+    volumes:
+      - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  sentinel:
+    image: bladex/sentinel-dashboard:1.8.8
+    profiles: ["edge"]
+    ports:
+      - "8858:8858"
+    environment:
+      JAVA_OPTS: "-Dserver.port=8858 -Dcsp.sentinel.dashboard.server=localhost:8858 -Dproject.name=sentinel-dashboard"
+
+  # 指标拉取：抓宿主机 IDEA 上各服务 /actuator/prometheus → UI http://localhost:9090
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    profiles: ["observe"]
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./config/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./config/prometheus-alerts.yml:/etc/prometheus/prometheus-alerts.yml:ro
+    extra_hosts:
+      # Linux Docker 下解析到宿主机，供 scrape host.docker.internal:808x
+      - "host.docker.internal:host-gateway"
+
+  # MySQL 指标：exporter 连同 compose 网络内的 mysql:3306（需先起 core 的 mysql）
+  mysqld-exporter:
+    image: prom/mysqld-exporter:v0.15.1
+    profiles: ["observe"]
+    ports:
+      - "9104:9104"
+    # v0.15 密码只能走 .my.cnf，不能命令行传
+    volumes:
+      - ./config/mysqld-exporter.my.cnf:/.my.cnf:ro
+    command:
+      - --config.my-cnf=/.my.cnf
+      - --mysqld.address=mysql:3306
+
+  # Redis 指标：内存、连接数、命令 QPS 等（需先起 core 的 redis）
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.62.0
+    profiles: ["observe"]
+    ports:
+      - "9121:9121"
+    environment:
+      REDIS_ADDR: redis://redis:6379
+      REDIS_PASSWORD: redis123
+
+  # RocketMQ 指标：需先起 profile mq 的 namesrv/broker；未起则 Prometheus Target DOWN
+  # 官方镜像是 apache/rocketmq-exporter（不是 apacherocketmq/...，后者镜像源常 429）
+  rocketmq-exporter:
+    image: apache/rocketmq-exporter:0.0.2
+    profiles: ["observe"]
+    ports:
+      - "5557:5557"
+    environment:
+      # Spring Boot 绑定 rocketmq.config.namesrvAddr
+      ROCKETMQ_CONFIG_NAMESRVADDR: namesrv:9876
+      ROCKETMQ_CONFIG_ROCKETMQVERSION: V5_0_0
+    extra_hosts:
+      # Broker 通告 host.docker.internal，exporter 在容器内也要能解析
+      - "host.docker.internal:host-gateway"
+
+  # 盯盘：数据源指向同 compose 网络的 prometheus:9090 → UI http://localhost:3000（admin/admin123）
+  grafana:
+    image: grafana/grafana:11.2.2
+    profiles: ["observe"]
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin123
+    volumes:
+      # 自动装载数据源 + 看板目录配置
+      - ./config/grafana/provisioning:/etc/grafana/provisioning:ro
+      # 预置大盘：应用 / 中间件 各一张
+      - ./config/grafana-dashboard.json:/etc/grafana/dashboards/mall.json:ro
+      - ./config/grafana-dashboard-infra.json:/etc/grafana/dashboards/infra.json:ro
+    depends_on:
+      - prometheus
+
+  skywalking-oap:
+    image: apache/skywalking-oap-server:9.7.0
+    profiles: ["observe"]
+    ports:
+      - "11800:11800"
+      - "12800:12800"
+    environment:
+      SW_STORAGE: h2
+      SW_CORE_RECORD_DATA_TTL: 3
+    volumes:
+      - ./config/skywalking-alarm.yml:/skywalking/config/alarm-settings.yml:ro
+
+  skywalking-ui:
+    image: apache/skywalking-ui:9.7.0
+    profiles: ["observe"]
+    ports:
+      - "18090:8080"
+    environment:
+      SW_OAP_ADDRESS: http://skywalking-oap:12800
+    depends_on:
+      - skywalking-oap
+
+  # Canal Admin 元数据：已有 mysql 数据卷时 init.sql 不会再跑，所以单独导入 canal_manager
+  canal-db-init:
+    image: mysql:8.0
+    pull_policy: never
+    profiles: ["canal"]
+    volumes:
+      - ./sql/canal_manager.sql:/canal_manager.sql:ro
+    entrypoint: ["bash", "-c"]
+    command:
+      - |
+        set -e
+        until mysqladmin ping -h mysql -uroot -proot123 --silent; do echo waiting-mysql; sleep 2; done
+        mysql -h mysql -uroot -proot123 < /canal_manager.sql
+        echo canal_manager-ready
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  # Web 控制台：管 canal-server（启停 destination、改 conf）。账号 admin / 123456
+  # Docker Hub 拉不动时走 1ms 代理（内容与官方 canal/canal-admin:v1.1.7 相同）
+  canal-admin:
+    image: docker.1ms.run/canal/canal-admin:v1.1.7
+    profiles: ["canal"]
+    ports:
+      - "8089:8089"
+    environment:
+      TZ: Asia/Shanghai
+      server.port: 8089
+      canal.adminUser: admin
+      canal.adminPasswd: admin
+      spring.datasource.address: mysql:3306
+      spring.datasource.database: canal_manager
+      spring.datasource.username: root
+      spring.datasource.password: root123
+    depends_on:
+      mysql:
+        condition: service_healthy
+      canal-db-init:
+        condition: service_completed_successfully
+
+  canal-server:
+    image: canal/canal-server:v1.1.7
+    profiles: ["canal"]
+    hostname: canal-server
+    ports:
+      - "11111:11111"
+      # Canal Admin 调 Server 的运维接口（容器互访不依赖映射，映射方便本机排查）
+      - "11110:11110"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # manager 模式启动读 canal_local；拉下来的 canal.properties / example 仍落在这两份挂载上
+      - ./config/canal/canal_local.properties:/home/admin/canal-server/conf/canal_local.properties
+      - ./config/canal/canal.properties:/home/admin/canal-server/conf/canal.properties
+      - ./config/canal/example/instance.properties:/home/admin/canal-server/conf/example/instance.properties
+    environment:
+      # 打开 manager：app.sh 走 restart.sh local，向 Admin 拉配置
+      canal.admin.manager: canal-admin:8089
+      canal.admin.register.auto: "true"
+      canal.admin.register.name: canal-server
+      # 必须 true：manager 靠它轮询 Admin，后台停 Instance / 改 filter 才会进进程
+      canal.auto.scan: "true"
+      # 留空，让 Admin 里 status=1 的 instance 被 scan 拉起（不要写 example，否则先读挂载文件）
+      canal.destinations: ""
+      canal.serverMode: rocketMQ
+      canal.mq.servers: namesrv:9876
+      canal.mq.topic: canal-binlog
+      canal.mq.flatMessage: "true"
+      canal.mq.producerGroup: canal-producer
+      rocketmq.namesrv.addr: namesrv:9876
+      rocketmq.producer.group: canal-producer
+      canal.instance.master.address: mysql:3306
+      canal.instance.dbUsername: root
+      canal.instance.dbPassword: root123
+      canal.instance.connectionCharset: UTF-8
+      canal.instance.parser.parallel: "false"
+      # 订表以 Admin Instance 配置为准，这里不再写死 filter.regex
+    # 镜像 CLASSPATH 只扫 lib/，必须把 RocketMQ 连接器从 plugin 拷进去
+    command:
+      - /bin/bash
+      - -lc
+      - cp /home/admin/canal-server/plugin/connector.rocketmq-1.1.7-SNAPSHOT-jar-with-dependencies.jar /home/admin/canal-server/lib/ && exec /home/admin/app.sh
+    depends_on:
+      mysql:
+        condition: service_healthy
+      namesrv:
+        condition: service_started
+      broker:
+        condition: service_started
+      canal-admin:
+        condition: service_started
+
+  arthas-tunnel:
+    image: hengyunabc/arthas:latest
+    profiles: ["observe"]
+    ports:
+      - "7777:7777"
+    command: ["java", "-jar", "/opt/arthas/arthas-tunnel-server.jar"]
+
+volumes:
+  mysql-data:
+  redis-data:
+  nacos-data:

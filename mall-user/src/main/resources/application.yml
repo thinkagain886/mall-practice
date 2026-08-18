@@ -1,0 +1,27 @@
+# 本地底稿：只连 Nacos。MySQL/Redis/业务 → Nacos DataId=mall-user.yaml / Group=nacos
+# 离线：NACOS_ENABLED=false + profile=local
+server:
+  port: 8081
+spring:
+  application:
+    name: mall-user
+  cloud:
+    nacos:
+      discovery:
+        enabled: ${NACOS_ENABLED:true}
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+        fail-fast: false
+        metadata:
+          version: ${NACOS_INSTANCE_VERSION:release}
+      config:
+        enabled: ${NACOS_ENABLED:true}
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+        group: nacos
+        file-extension: yaml
+        refresh-enabled: true
+        import-check:
+          enabled: true
+  config:
+    # 控制台 Group=nacos，必须带 ?group=nacos，否则走 DEFAULT_GROUP 拉空 → 无数据源
+    import:
+      - optional:nacos:mall-user.yaml?group=nacos&refreshEnabled=true

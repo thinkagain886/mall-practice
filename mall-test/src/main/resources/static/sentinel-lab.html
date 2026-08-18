@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Sentinel 压测练习台</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', sans-serif; background: #0f1117; color: #e2e8f0; min-height: 100vh; }
+  header { background: #1a1d2e; padding: 14px 24px; border-bottom: 1px solid #2d3748; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  header h1 { font-size: 20px; color: #fc8181; }
+  .badge { background: #2d3748; color: #a0aec0; padding: 3px 10px; border-radius: 12px; font-size: 12px; }
+  .layout { display: flex; height: calc(100vh - 57px); }
+  .sidebar { width: 175px; background: #1a1d2e; border-right: 1px solid #2d3748; padding: 12px 0; flex-shrink: 0; overflow-y: auto; }
+  .tab-btn { width: 100%; padding: 11px 16px; border: none; background: none; color: #a0aec0; text-align: left; cursor: pointer; font-size: 13px; border-left: 3px solid transparent; }
+  .tab-btn:hover { background: #2d3748; color: #e2e8f0; }
+  .tab-btn.active { background: #2d3748; color: #fc8181; border-left-color: #fc8181; }
+  .main { flex: 1; overflow-y: auto; padding: 20px; }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* 卡片 */
+  .card { background: #1a1d2e; border: 1px solid #2d3748; border-radius: 8px; margin-bottom: 16px; overflow: hidden; }
+  .card-head { padding: 12px 16px; background: #252840; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+  .card-head .cn { font-family: 'Courier New', monospace; color: #fc8181; font-size: 14px; font-weight: bold; }
+  .card-head .cd { color: #a0aec0; font-size: 13px; flex: 1; }
+  .card-head .ci { color: #4a5568; transition: transform .2s; }
+  .card-head.collapsed .ci { transform: rotate(-90deg); }
+  .card-body { padding: 16px; border-top: 1px solid #2d3748; }
+  .tip { background: #2d3748; border-left: 3px solid #fc8181; padding: 8px 12px; margin-bottom: 12px; font-size: 12px; color: #fca5a5; border-radius: 0 4px 4px 0; }
+  .tip-yellow { border-left-color: #f6ad55; color: #fbd38d; }
+  .tip-green  { border-left-color: #68d391; color: #9ae6b4; }
+
+  /* 表单 */
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; align-items: center; }
+  .row label { font-size: 12px; color: #718096; width: 100px; flex-shrink: 0; }
+  input[type=text], input[type=number], select { background: #0f1117; border: 1px solid #4a5568; color: #e2e8f0; padding: 7px 10px; border-radius: 5px; font-size: 13px; flex: 1; min-width: 100px; outline: none; }
+  input:focus, select:focus { border-color: #fc8181; }
+  select option { background: #1a1d2e; }
+
+  /* 按钮 */
+  .btn { padding: 7px 16px; border-radius: 5px; border: none; cursor: pointer; font-size: 13px; font-weight: 500; }
+  .btn-red    { background: #742a2a; color: #fff; } .btn-red:hover    { background: #9b2c2c; }
+  .btn-orange { background: #7b341e; color: #fff; } .btn-orange:hover { background: #c05621; }
+  .btn-green  { background: #276749; color: #fff; } .btn-green:hover  { background: #38a169; }
+  .btn-blue   { background: #2b6cb0; color: #fff; } .btn-blue:hover   { background: #3182ce; }
+  .btn-gray   { background: #2d3748; color: #a0aec0; } .btn-gray:hover { background: #4a5568; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  /* 输出 */
+  .output { margin-top: 10px; background: #0f1117; border: 1px solid #2d3748; border-radius: 5px; padding: 10px 12px; font-family: 'Courier New', monospace; font-size: 12px; min-height: 40px; max-height: 200px; overflow-y: auto; white-space: pre-wrap; color: #68d391; }
+  .output.error { color: #fc8181; }
+
+  /* 压测面板 */
+  .stress-panel { background: #0f1117; border: 1px solid #2d3748; border-radius: 8px; padding: 16px; }
+  .stats-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin: 12px 0; }
+  .stat-box { background: #1a1d2e; border: 1px solid #2d3748; border-radius: 6px; padding: 12px; text-align: center; }
+  .stat-box .val { font-size: 26px; font-weight: bold; }
+  .stat-box .lbl { font-size: 11px; color: #718096; margin-top: 4px; }
+  .val-total   { color: #90cdf4; }
+  .val-pass    { color: #68d391; }
+  .val-block   { color: #fc8181; }
+  .val-degrade { color: #fbd38d; }
+  .val-rate    { color: #d6bcfa; }
+
+  /* 进度条 */
+  .progress-wrap { background: #2d3748; border-radius: 4px; height: 8px; margin: 8px 0; overflow: hidden; }
+  .progress-bar  { height: 100%; border-radius: 4px; transition: width .1s; }
+  .bar-pass  { background: #38a169; }
+  .bar-block { background: #e53e3e; }
+
+  /* 日志流 */
+  .log-stream { background: #0f1117; border: 1px solid #2d3748; border-radius: 6px; padding: 8px 10px; height: 180px; overflow-y: auto; font-family: 'Courier New', monospace; font-size: 11px; }
+  .log-p { color: #68d391; } .log-b { color: #fc8181; } .log-d { color: #fbd38d; } .log-e { color: #a0aec0; }
+
+  /* 布局 */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .three-col { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+  .flow-box { background: #0f1117; border: 1px solid #2d3748; border-radius: 6px; padding: 12px 14px; font-family: 'Courier New', monospace; font-size: 12px; color: #a0aec0; margin: 10px 0; line-height: 1.8; }
+  .concept-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 12px; }
+  .concept-table th { background: #252840; padding: 8px 12px; text-align: left; color: #a0aec0; }
+  .concept-table td { padding: 8px 12px; border-bottom: 1px solid #1a1d2e; vertical-align: top; }
+  .concept-table tr:hover td { background: #1e2235; }
+  .tag { display:inline-block; padding:2px 8px; border-radius:4px; font-size:11px; margin:1px; }
+  .tag-r{background:#742a2a;color:#fca5a5} .tag-g{background:#1a4731;color:#9ae6b4}
+  .tag-b{background:#2a4365;color:#90cdf4} .tag-y{background:#744210;color:#fbd38d}
+  h3 { color: #fc8181; margin: 18px 0 10px; font-size: 15px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🛡️ Sentinel 压测练习台</h1>
+  <span class="badge">mall-test:8090</span>
+  <span class="badge" id="connStatus">连接中...</span>
+  <span class="badge" style="color:#fc8181">Dashboard: <a href="http://localhost:8858" target="_blank" style="color:#fc8181">localhost:8858</a></span>
+</header>
+<div class="layout">
+  <nav class="sidebar">
+    <button class="tab-btn active" onclick="switchTab('flow')">🔴 QPS 流控</button>
+    <button class="tab-btn" onclick="switchTab('thread')">🧵 线程数限流</button>
+    <button class="tab-btn" onclick="switchTab('degrade')">💔 熔断降级</button>
+    <button class="tab-btn" onclick="switchTab('hotspot')">🔥 热点参数</button>
+    <button class="tab-btn" onclick="switchTab('system')">⚙️ 系统规则</button>
+    <button class="tab-btn" onclick="switchTab('stats')">📊 压测统计</button>
+    <button class="tab-btn" onclick="switchTab('concept')">📖 规则速查</button>
+  </nav>
+  <div class="main">
+
+    <!-- ==================== QPS 流控 ==================== -->
+    <div id="tab-flow" class="tab-panel active">
+      <h3>QPS 流控规则</h3>
+      <div class="tip">超过 QPS 阈值后，根据 behavior 决定：快速失败（立即返回429）/ Warm Up（冷启动预热）/ 排队等待（漏桶限速）</div>
+
+      <div class="card">
+        <div class="card-head" onclick="toggleCard(this)">
+          <span class="cn">第一步：设置流控规则</span><span class="cd">配置 QPS 阈值和超限行为</span><span class="ci">▾</span>
+        </div>
+        <div class="card-body">
+          <div class="row"><label>资源名</label><input id="qps-resource" value="sentinel-lab-qps"></div>
+          <div class="row">
+            <label>QPS 阈值</label>
+            <input id="qps-count" type="number" value="5" min="1" style="max-width:80px">
+            <span style="color:#718096;font-size:12px">每秒最多通过 N 个请求</span>
+          </div>
+          <div class="row">
+            <label>超限行为</label>
+            <select id="qps-behavior">
+              <option value="0">0 = 快速失败（立即返回限流错误）</option>
+              <option value="1">1 = Warm Up（冷启动预热，逐渐升到阈值）</option>
+              <option value="2">2 = 排队等待（漏桶，超时才丢弃）</option>
+            </select>
+          </div>
+          <button class="btn btn-red" onclick="setFlowRule()">设置规则</button>
+          <div class="output" id="flow-rule-out">等待...</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head" onclick="toggleCard(this)">
+          <span class="cn">第二步：压测（并发请求）</span><span class="cd">模拟高并发，观察通过率和限流效果</span><span class="ci">▾</span>
+        </div>
+        <div class="card-body">
+          <div class="stress-panel">
+            <div class="three-col" style="margin-bottom:12px">
+              <div class="row" style="margin:0"><label>并发数</label><input id="qps-concur" type="number" value="20" min="1" max="200"></div>
+              <div class="row" style="margin:0"><label>持续(秒)</label><input id="qps-duration" type="number" value="5" min="1" max="60"></div>
+              <div class="row" style="margin:0"><label>间隔(ms)</label><input id="qps-interval" type="number" value="100" min="10"></div>
+            </div>
+            <div class="row">
+              <button class="btn btn-red" id="qps-start-btn" onclick="startStress('qps')">▶ 开始压测</button>
+              <button class="btn btn-gray" onclick="stopStress('qps')">■ 停止</button>
+              <button class="btn btn-gray" onclick="clearStats('qps')">清空统计</button>
+            </div>
+            <div class="stats-row" id="qps-stats">
+              <div class="stat-box"><div class="val val-total" id="qps-total">0</div><div class="lbl">总请求</div></div>
+              <div class="stat-box"><div class="val val-pass"  id="qps-pass">0</div><div class="lbl">通过</div></div>
+              <div class="stat-box"><div class="val val-block" id="qps-block">0</div><div class="lbl">限流</div></div>
+              <div class="stat-box"><div class="val val-degrade" id="qps-degrade">0</div><div class="lbl">降级</div></div>
+              <div class="stat-box"><div class="val val-rate" id="qps-rate">0%</div><div class="lbl">限流率</div></div>
+            </div>
+            <div class="progress-wrap">
+              <div class="progress-bar bar-pass"  id="qps-bar-pass"  style="width:0%;float:left"></div>
+              <div class="progress-bar bar-block" id="qps-bar-block" style="width:0%;float:left"></div>
+            </div>
+            <div class="log-stream" id="qps-log"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head" onclick="toggleCard(this)">
+          <span class="cn">Warm Up 预热演示</span><span class="cd">冷启动时 QPS 从低到高逐渐爬升到阈值</span><span class="ci">▾</span>
+        </div>
+        <div class="card-body">
+          <div class="tip tip-yellow">💡 设置 behavior=1(Warm Up)，QPS=10，然后立即高并发打，前10秒 QPS 阈值会从 10/3≈3 逐渐升到 10，防止冷缓存被打爆</div>
+          <div class="flow-box">Warm Up 原理（令牌桶）：
+冷启动时桶里 token 少，初始 QPS ≈ 阈值 / coldFactor(3)
+随时间推移 token 补充，QPS 线性增长到设定阈值
+预热时间（warmUpPeriodSec=10s）后达到满负荷</div>
+          <button class="btn btn-orange" onclick="demoWarmUp()">一键演示 Warm Up（设规则+压测）</button>
+          <div class="output" id="warmup-out">等待...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 线程数限流 ==================== -->
+    <div id="tab-thread" class="tab-panel">
+      <h3>并发线程数限流</h3>
+      <div class="tip">限制同时处理该资源的线程数（不是QPS）。适合隔离慢接口，防止线程池被耗尽。</div>
+      <div class="flow-box">QPS 限流  → 控制每秒流入多少请求（入口流量控制）
+线程数限流 → 控制同时在处理的线程数（资源隔离）
+
+场景对比：
+  QPS=5：每秒只让5个请求进来
+  Thread=5：同时最多5个线程在处理，处理完释放槽位，下一个才能进
+  
+适用：调用慢接口（数据库、下游服务），防止大量线程被阻塞在等待上</div>
+      <div class="card">
+        <div class="card-head" onclick="toggleCard(this)">
+          <span class="cn">设置线程数规则 + 压测</span><span class="cd">模拟慢接口，观察线程数限流效果</span><span class="ci">▾</span>
+        </div>
+        <div class="card-body">
+          <div class="row"><label>最大线程数</label><input id="thread-count" type="number" value="3" min="1" style="max-width:80px"><span style="color:#718096;font-size:12px">同时最多N个线程处理</span></div>
+          <div class="row"><label>模拟延迟(ms)</label><input id="thread-delay" type="number" value="500" min="0"><span style="color:#718096;font-size:12px">接口处理耗时（越长越容易触发线程数限制）</span></div>
+          <button class="btn btn-orange" onclick="setThreadRule()" style="margin-bottom:12px">设置线程数规则</button>
+          <div class="output" id="thread-rule-out" style="margin-bottom:12px">等待...</div>
+
+          <div class="three-col" style="margin-bottom:12px">
+            <div class="row" style="margin:0"><label>并发数</label><input id="thread-concur" type="number" value="10"></div>
+            <div class="row" style="margin:0"><label>持续(秒)</label><input id="thread-duration" type="number" value="5"></div>
+            <div class="row" style="margin:0"><label>间隔(ms)</label><input id="thread-interval" type="number" value="100"></div>
+          </div>
+          <div class="row">
+            <button class="btn btn-red" onclick="startStress('thread')">▶ 开始压测（慢接口）</button>
+            <button class="btn btn-gray" onclick="stopStress('thread')">■ 停止</button>
+            <button class="btn btn-gray" onclick="clearStats('thread')">清空</button>
+          </div>
+          <div class="stats-row">
+            <div class="stat-box"><div class="val val-total" id="thread-total">0</div><div class="lbl">总请求</div></div>
+            <div class="stat-box"><div class="val val-pass" id="thread-pass">0</div><div class="lbl">通过</div></div>
+            <div class="stat-box"><div class="val val-block" id="thread-block">0</div><div class="lbl">限流</div></div>
+            <div class="stat-box"><div class="val val-degrade" id="thread-degrade">0</div><div class="lbl">降级</div></div>
+            <div class="stat-box"><div class="val val-rate" id="thread-rate">0%</div><div class="lbl">限流率</div></div>
+          </div>
+          <div class="progress-wrap">
+            <div class="progress-bar bar-pass" id="thread-bar-pass" style="width:0%;float:left"></div>
+            <div class="progress-bar bar-block" id="thread-bar-block" style="width:0%;float:left"></div>
+          </div>
+          <div class="log-stream" id="thread-log"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 熔断降级 ==================== -->
+    <div id="tab-degrade" class="tab-panel">
+      <h3>熔断降级规则</h3>
+      <div class="tip">当资源异常率/慢调用比例过高时，自动熔断一段时间（不再调用），保护系统。</div>
+      <div class="flow-box">三种熔断策略：
+  慢调用比例（SLOW_REQUEST_RATIO）：响应时间 > maxRt 的比例超过 ratio → 熔断
+  异常比例（ERROR_RATIO）          ：异常请求比例超过 ratio → 熔断
+  异常数（ERROR_COUNT）             ：异常请求数超过 count → 熔断
+
+熔断状态机：
+  CLOSED（关闭，正常）── 触发条件 ──▶ OPEN（熔断，直接拒绝）
+                                              │
+                              timeWindow 后 ──▶ HALF_OPEN（探测）
+                                              │
+                              探测成功 ──▶ CLOSED    探测失败 ──▶ OPEN</div>
+
+      <div class="card">
+        <div class="card-head" onclick="toggleCard(this)">
+          <span class="cn">异常比例熔断演示</span><span class="cd">故意让接口报错，触发熔断，等 timeWindow 后自动恢复</span><span class="ci">▾</span>
+        </div>
+        <div class="card-body">
+          <div class="row"><label>熔断策略</label>
+            <select id="degrade-grade">
+              <option value="0">0 = 慢调用比例（RT超阈值）</option>
+              <option value="1" selected>1 = 异常比例</option>
+              <option value="2">2 = 异常数</option>
+            </select>
+          </div>
+          <div class="row"><label>阈值</label><input id="degrade-count" type="number" value="0.5" step="0.1"><span style="color:#718096;font-size:12px">比例(0~1) 或 次数</span></div>
+          <div class="row"><label>熔断时长(s)</label><input id="degrade-window" type="number" value="10"><span style="color:#718096;font-size:12px">熔断持续时间，结束后进入 HALF_OPEN</span></div>
+          <div class="row"><label>最小请求数</label><input id="degrade-min-req" type="number" value="5"><span style="color:#718096;font-size:12px">统计窗口内至少N次请求才触发熔断</span></div>
+          <button class="btn btn-red" onclick="setDegradeRule()" style="margin-bottom:12px">设置熔断规则</button>
+          <div class="output" id="degrade-rule-out" style="margin-bottom:12px">等待...</div>
+
+          <div class="row">
+            <label>错误率</label>
+            <input id="degrade-error-rate" type="number" value="80" min="0" max="100">
+            <span style="color:#718096;font-size:12px">% 的请求模拟抛异常（调高可更快触发熔断）</span>
+          </div>
+          <div class="three-col" style="margin-bottom:12px">
+            <div class="row" style="margin:0"><label>并发数</label><input id="degrade-concur" type="number" value="15"></div>
+            <div class="row" style="margin:0"><label>持续(秒)</label><input id="degrade-duration" type="number" value="20"></div>
+            <div class="row" style="margin:0"><label>间隔(ms)</label><input id="degrade-interval" type="number" value="100"></div>
+          </div>
+          <div class="row">
+            <button class="btn btn-red" onclick="startStress('degrade')">▶ 开始压测（触发熔断）</button>
+            <button class="btn btn-gray" onclick="stopStress('degrade')">■ 停止</button>
+            <button class="btn btn-gray" onclick="clearStats('degrade')">清空</button>
+          </div>
+          <div class="stats-row">
+            <div class="stat-box"><div class="val val-total" id="degrade-total">0</div><div class="lbl">总请求</div></div>
+            <div class="stat-box"><div class="val val-pass" id="degrade-pass">0</div><div class="lbl">通过</div></div>
+            <div class="stat-box"><div class="val val-block" id="degrade-block">0</div><div class="lbl">限流</div></div>
+            <div class="stat-box"><div class="val val-degrade" id="degrade-degrade">0</div><div class="lbl">熔断</div></div>
+            <div class="stat-box"><div class="val val-rate" id="degrade-rate">0%</div><div class="lbl">熔断率</div></div>
+          </div>
+          <div class="progress-wrap">
+            <div class="progress-bar bar-pass" id="degrade-bar-pass" style="width:0%;float:left"></div>
+            <div class="progress-bar bar-block" id="degrade-bar-block" style="width:0%;float:left"></div>
+          </div>
+          <div class="log-stream" id="degrade-log"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 热点参数 ==================== -->
+    <div id="tab-hotspot" class="tab-panel">
+      <h3>热点参数限流</h3>
+      <div class="tip">对某个参数的某个值单独设置 QPS 阈值。适合少数热门 ID 造成流量倾斜的场景。</div>
+      <div class="flow-box">场景：商品详情接口，大部分商品 QPS 很低，但热门商品（如秒杀品 id=1）QPS 极高
+普通 QPS 规则：所有商品共享阈值，无法精准控制
+热点参数规则：对 id=1 单独设 QPS=2，其他商品默认 QPS=10
+
+KEYS方式：
+  参数下标（paramIdx）= 0 → 方法第一个参数
+  对 paramValue=1（商品ID=1）单独设阈值=2
+  其他参数值走全局阈值=10</div>
+      <div class="card">
+        <div class="card-head" onclick="toggleCard(this)">
+          <span class="cn">设置热点参数规则 + 压测</span><span class="cd">用不同商品ID压测，观察热门ID被单独限流</span><span class="ci">▾</span>
+        </div>
+        <div class="card-body">
+          <div class="row"><label>全局QPS阈值</label><input id="hot-global-qps" type="number" value="10"><span style="color:#718096;font-size:12px">非热点参数的默认 QPS</span></div>
+          <div class="row"><label>热点值</label><input id="hot-value" type="text" value="1"><span style="color:#718096;font-size:12px">对该值单独限流（如商品ID=1）</span></div>
+          <div class="row"><label>热点QPS</label><input id="hot-value-qps" type="number" value="2"><span style="color:#718096;font-size:12px">热点值的单独 QPS 阈值</span></div>
+          <button class="btn btn-orange" onclick="setHotspotRule()" style="margin-bottom:12px">设置热点规则</button>
+          <div class="output" id="hot-rule-out" style="margin-bottom:12px">等待...</div>
+
+          <div class="row"><label>测试商品ID</label>
+            <select id="hot-goods-id">
+              <option value="1">1（热点，QPS限制低）</option>
+              <option value="2">2（普通，QPS限制高）</option>
+              <option value="100">100（普通）</option>
+            </select>
+          </div>
+          <div class="three-col" style="margin-bottom:12px">
+            <div class="row" style="margin:0"><label>并发数</label><input id="hot-concur" type="number" value="15"></div>
+            <div class="row" style="margin:0"><label>持续(秒)</label><input id="hot-duration" type="number" value="5"></div>
+            <div class="row" style="margin:0"><label>间隔(ms)</label><input id="hot-interval" type="number" value="100"></div>
+          </div>
+          <div class="row">
+            <button class="btn btn-red" onclick="startStress('hot')">▶ 开始压测</button>
+            <button class="btn btn-gray" onclick="stopStress('hot')">■ 停止</button>
+            <button class="btn btn-gray" onclick="clearStats('hot')">清空</button>
+          </div>
+          <div class="stats-row">
+            <div class="stat-box"><div class="val val-total" id="hot-total">0</div><div class="lbl">总请求</div></div>
+            <div class="stat-box"><div class="val val-pass" id="hot-pass">0</div><div class="lbl">通过</div></div>
+            <div class="stat-box"><div class="val val-block" id="hot-block">0</div><div class="lbl">限流</div></div>
+            <div class="stat-box"><div class="val val-degrade" id="hot-degrade">0</div><div class="lbl">降级</div></div>
+            <div class="stat-box"><div class="val val-rate" id="hot-rate">0%</div><div class="lbl">限流率</div></div>
+          </div>
+          <div class="progress-wrap">
+            <div class="progress-bar bar-pass" id="hot-bar-pass" style="width:0%;float:left"></div>
+            <div class="progress-bar bar-block" id="hot-bar-block" style="width:0%;float:left"></div>
+          </div>
+          <div class="log-stream" id="hot-log"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 系统规则 ==================== -->
+    <div id="tab-system" class="tab-panel">
+      <h3>系统自适应规则</h3>
+      <div class="tip">系统级全局保护，当系统整体指标（QPS/CPU/Load）超过阈值时，拒绝新请求。是兜底保护，比接口级规则粒度粗。</div>
+      <div class="flow-box">系统规则维度：
+  SYSTEM_QPS  — 所有接口总 QPS 超过阈值 → 全局限流
+  CONCURRENCY — 并发线程总数超过阈值 → 全局限流
+  RT          — 平均响应时间超过 maxRt → 限流
+  LOAD        — 系统 Load（Linux）超过阈值 → 限流（自适应）
+  CPU_USAGE   — CPU 使用率超过阈值 → 限流（自适应）
+
+注意：LOAD 和 CPU_USAGE 是 Sentinel 的自适应限流，基于 BBR 算法动态调整</div>
+      <div class="card">
+        <div class="card-head" onclick="toggleCard(this)">
+          <span class="cn">设置系统规则</span><span class="cd">全局兜底保护</span><span class="ci">▾</span>
+        </div>
+        <div class="card-body">
+          <div class="row"><label>规则类型</label>
+            <select id="sys-type">
+              <option value="0">0 = LOAD（系统负载，仅 Linux）</option>
+              <option value="1">1 = 平均 RT（响应时间 ms）</option>
+              <option value="2" selected>2 = 总线程数</option>
+              <option value="3">3 = 总 QPS</option>
+              <option value="4">4 = CPU 使用率（0~1）</option>
+            </select>
+          </div>
+          <div class="row"><label>阈值</label><input id="sys-threshold" type="number" value="100"><span style="color:#718096;font-size:12px">根据类型填写对应单位</span></div>
+          <div class="row">
+            <button class="btn btn-orange" onclick="setSystemRule()">设置系统规则</button>
+            <button class="btn btn-gray" onclick="clearSystemRule()">清除系统规则</button>
+          </div>
+          <div class="output" id="sys-rule-out">等待...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 全局压测统计 ==================== -->
+    <div id="tab-stats" class="tab-panel">
+      <h3>全局压测统计</h3>
+      <div class="row" style="margin-bottom:16px">
+        <button class="btn btn-blue" onclick="loadStats()">刷新统计</button>
+        <button class="btn btn-gray" onclick="resetStats()">重置计数器</button>
+      </div>
+      <div class="stats-row" id="global-stats">
+        <div class="stat-box"><div class="val val-total" id="g-total">-</div><div class="lbl">总请求</div></div>
+        <div class="stat-box"><div class="val val-pass" id="g-pass">-</div><div class="lbl">通过</div></div>
+        <div class="stat-box"><div class="val val-block" id="g-block">-</div><div class="lbl">限流</div></div>
+        <div class="stat-box"><div class="val val-degrade" id="g-degrade">-</div><div class="lbl">降级</div></div>
+        <div class="stat-box"><div class="val val-rate" id="g-rate">-</div><div class="lbl">限流率</div></div>
+      </div>
+      <h3>当前生效规则</h3>
+      <button class="btn btn-blue" style="margin-bottom:12px" onclick="loadRules()">查看当前所有规则</button>
+      <div class="output" id="rules-out" style="max-height:400px">等待...</div>
+    </div>
+
+    <!-- ==================== 概念速查 ==================== -->
+    <div id="tab-concept" class="tab-panel">
+      <h3>Sentinel 四种规则速查</h3>
+      <table class="concept-table">
+        <tr><th>规则</th><th>保护维度</th><th>触发条件</th><th>适用场景</th></tr>
+        <tr><td><span class="tag tag-r">FlowRule</span></td><td>QPS / 线程数</td><td>超过阈值</td><td>接口限流、防刷</td></tr>
+        <tr><td><span class="tag tag-y">DegradeRule</span></td><td>慢调用/异常率</td><td>超过比例/次数</td><td>下游超时/异常保护</td></tr>
+        <tr><td><span class="tag tag-b">ParamFlowRule</span></td><td>参数级 QPS</td><td>热点参数超阈值</td><td>热门商品/用户单独限流</td></tr>
+        <tr><td><span class="tag tag-g">SystemRule</span></td><td>系统全局</td><td>CPU/Load/QPS超限</td><td>系统兜底保护</td></tr>
+      </table>
+
+      <h3>FlowRule 超限行为对比</h3>
+      <table class="concept-table">
+        <tr><th>behavior</th><th>名称</th><th>效果</th><th>算法</th><th>适用</th></tr>
+        <tr><td>0</td><td>快速失败</td><td>超出立即返回 BlockException</td><td>计数器</td><td>API 防刷、简单限流</td></tr>
+        <tr><td>1</td><td>Warm Up</td><td>冷启动预热，QPS 逐渐爬升</td><td>令牌桶(冷因子3)</td><td>缓存预热、防冷启动打爆</td></tr>
+        <tr><td>2</td><td>排队等待</td><td>超出排队等待，超时才拒绝</td><td>漏桶</td><td>流量均匀化，削峰填谷</td></tr>
+      </table>
+
+      <h3>DegradeRule 策略对比</h3>
+      <table class="concept-table">
+        <tr><th>grade</th><th>策略</th><th>触发条件</th><th>适用</th></tr>
+        <tr><td>0</td><td>慢调用比例</td><td>响应时间 &gt; maxRt 的比例超 ratio</td><td>下游超时</td></tr>
+        <tr><td>1</td><td>异常比例</td><td>异常请求/总请求 超 ratio</td><td>下游报错</td></tr>
+        <tr><td>2</td><td>异常数</td><td>时间窗口内异常数超 count</td><td>低流量异常场景</td></tr>
+      </table>
+
+      <h3>本练习 API 接口一览</h3>
+      <table class="concept-table">
+        <tr><th>接口</th><th>资源名</th><th>说明</th></tr>
+        <tr><td>GET /test/sentinel/lab/qps</td><td>sentinel-lab-qps</td><td>QPS 限流测试</td></tr>
+        <tr><td>GET /test/sentinel/lab/thread</td><td>sentinel-lab-thread</td><td>线程数限流测试（慢接口）</td></tr>
+        <tr><td>GET /test/sentinel/lab/degrade</td><td>sentinel-lab-degrade</td><td>熔断降级测试（可模拟异常）</td></tr>
+        <tr><td>GET /test/sentinel/lab/hotspot</td><td>sentinel-lab-hotspot</td><td>热点参数限流（按 goodsId）</td></tr>
+        <tr><td>POST /test/sentinel/lab/flow/rule</td><td>-</td><td>动态设置 QPS 流控规则</td></tr>
+        <tr><td>POST /test/sentinel/lab/thread/rule</td><td>-</td><td>动态设置线程数规则</td></tr>
+        <tr><td>POST /test/sentinel/lab/degrade/rule</td><td>-</td><td>动态设置熔断规则</td></tr>
+        <tr><td>POST /test/sentinel/lab/hotspot/rule</td><td>-</td><td>动态设置热点参数规则</td></tr>
+        <tr><td>GET /test/sentinel/lab/stats</td><td>-</td><td>查看统计数据</td></tr>
+        <tr><td>GET /test/sentinel/lab/rules</td><td>-</td><td>查看当前所有生效规则</td></tr>
+      </table>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const BASE = '/test/sentinel/lab';
+const timers = {};
+const counters = {
+  qps:    {t:0,p:0,b:0,d:0},
+  thread: {t:0,p:0,b:0,d:0},
+  degrade:{t:0,p:0,b:0,d:0},
+  hot:    {t:0,p:0,b:0,d:0}
+};
+
+function v(id) { return document.getElementById(id).value; }
+
+// ---- 设置规则 ----
+async function setFlowRule() {
+  const r = await fetch(`${BASE}/flow/rule?resource=${v('qps-resource')}&qps=${v('qps-count')}&behavior=${v('qps-behavior')}`, {method:'POST'});
+  const j = await r.json();
+  document.getElementById('flow-rule-out').textContent = JSON.stringify(j.data, null, 2);
+}
+async function setThreadRule() {
+  const r = await fetch(`${BASE}/flow/thread-rule?maxThread=${v('thread-count')}`, {method:'POST'});
+  const j = await r.json();
+  document.getElementById('thread-rule-out').textContent = j.data || JSON.stringify(j);
+}
+async function setDegradeRule() {
+  const grade = v('degrade-grade');
+  let url;
+  if (grade === '0') {
+    url = `${BASE}/degrade/slow-rule?slowRatio=${v('degrade-count')}&timeWindow=${v('degrade-window')}&minRequest=${v('degrade-min-req')}&slowMs=200`;
+  } else {
+    url = `${BASE}/degrade/error-rule?errorRatio=${v('degrade-count')}&timeWindow=${v('degrade-window')}&minRequest=${v('degrade-min-req')}`;
+  }
+  const r = await fetch(url, {method:'POST'});
+  const j = await r.json();
+  document.getElementById('degrade-rule-out').textContent = JSON.stringify(j.data, null, 2);
+}
+async function setHotspotRule() {
+  const params = new URLSearchParams({
+    qps: v('hot-global-qps'), hotValue: v('hot-value'), hotQps: v('hot-value-qps')
+  });
+  const r = await fetch(`${BASE}/hotspot/rule?${params}`, {method:'POST'});
+  const j = await r.json();
+  document.getElementById('hot-rule-out').textContent = JSON.stringify(j.data, null, 2);
+}
+async function setSystemRule() {
+  // 根据类型映射到对应参数名
+  const type = v('sys-type');
+  const threshold = v('sys-threshold');
+  const paramMap = {'0':'maxLoad','1':'maxRt','2':'maxThread','3':'maxQps','4':'maxCpuUsage'};
+  const param = paramMap[type] || 'maxQps';
+  const r = await fetch(`${BASE}/system/rule?${param}=${threshold}`, {method:'POST'});
+  const j = await r.json();
+  document.getElementById('sys-rule-out').textContent = JSON.stringify(j.data, null, 2);
+}
+async function clearSystemRule() {
+  const r = await fetch(`${BASE}/rules/clear`, {method:'POST'});
+  const j = await r.json();
+  document.getElementById('sys-rule-out').textContent = '已清除所有规则: ' + j.data;
+}
+
+// ---- 压测核心 ----
+function startStress(type) {
+  if (timers[type]) return;
+  const cfgs = {
+    qps:    { concurId:'qps-concur',    durId:'qps-duration',    intervalId:'qps-interval',    url: () => `${BASE}/flow/pass?userId=user${Math.floor(Math.random()*100)}` },
+    thread: { concurId:'thread-concur', durId:'thread-duration', intervalId:'thread-interval', url: () => `${BASE}/flow/slow` },
+    degrade:{ concurId:'degrade-concur',durId:'degrade-duration',intervalId:'degrade-interval',url: () => `${BASE}/degrade/error?errorPercent=${v('degrade-error-rate')}` },
+    hot:    { concurId:'hot-concur',    durId:'hot-duration',    intervalId:'hot-interval',    url: () => `${BASE}/hotspot/pass?goodsId=${v('hot-goods-id')}` },
+  };
+  const cfg = cfgs[type];
+  const concur = parseInt(v(cfg.concurId));
+  const dur    = parseInt(v(cfg.durId)) * 1000;
+  const interval = parseInt(v(cfg.intervalId));
+  const logEl  = document.getElementById(type + '-log');
+  const endTime = Date.now() + dur;
+
+  document.getElementById(type === 'qps' ? 'qps-start-btn' : type + '-start-btn')?.setAttribute('disabled', true);
+
+  const tick = () => {
+    if (Date.now() > endTime) { stopStress(type); return; }
+    for (let i = 0; i < concur; i++) {
+      fetch(cfg.url())
+        .then(r => r.json())
+        .then(j => {
+          counters[type].t++;
+          if (j.code && j.code !== 200 && j.code !== 0) {
+            counters[type].b++;
+            addLog(logEl, `[限流/熔断] ${j.msg || j.code}`, 'b');
+          } else {
+            counters[type].p++;
+            const data = j.data || {};
+            const brief = data.status || JSON.stringify(data).substring(0, 50);
+            addLog(logEl, `[通过] ${brief}`, 'p');
+          }
+          updateStats(type);
+        })
+        .catch(e => {
+          counters[type].t++;
+          counters[type].b++;
+          addLog(logEl, `[错误] ${e.message}`, 'e');
+          updateStats(type);
+        });
+    }
+  };
+  tick();
+  timers[type] = setInterval(tick, interval);
+}
+
+function stopStress(type) {
+  if (timers[type]) { clearInterval(timers[type]); delete timers[type]; }
+  const btn = document.getElementById(type + '-start-btn') || document.querySelector(`[onclick="startStress('${type}')"]`);
+  if (btn) btn.removeAttribute('disabled');
+}
+
+function clearStats(type) {
+  counters[type] = {t:0,p:0,b:0,d:0};
+  updateStats(type);
+  const logEl = document.getElementById(type + '-log');
+  if (logEl) logEl.innerHTML = '';
+}
+
+function updateStats(type) {
+  const c = counters[type];
+  const blockRate = c.t > 0 ? ((c.b + c.d) / c.t * 100).toFixed(1) + '%' : '0%';
+  const total = c.t > 0 ? c.t : 1;
+  set(type + '-total', c.t);
+  set(type + '-pass', c.p);
+  set(type + '-block', c.b);
+  set(type + '-degrade', c.d);
+  set(type + '-rate', blockRate);
+  const pw = (c.p / total * 100).toFixed(1);
+  const bw = ((c.b + c.d) / total * 100).toFixed(1);
+  const pbar = document.getElementById(type + '-bar-pass');
+  const bbar = document.getElementById(type + '-bar-block');
+  if (pbar) pbar.style.width = pw + '%';
+  if (bbar) bbar.style.width = bw + '%';
+}
+
+function set(id, val) { const el = document.getElementById(id); if (el) el.textContent = val; }
+
+function addLog(el, msg, cls) {
+  const d = document.createElement('div');
+  d.className = 'log-' + cls;
+  d.textContent = new Date().toLocaleTimeString() + ' ' + msg;
+  el.appendChild(d);
+  if (el.children.length > 200) el.removeChild(el.firstChild);
+  el.scrollTop = el.scrollHeight;
+}
+
+// ---- 统计 & 规则查询 ----
+async function loadStats() {
+  const r = await fetch(`${BASE}/stats`);
+  const j = await r.json();
+  const d = j.data || {};
+  set('g-total', d.total || 0);
+  set('g-pass', d.pass || 0);
+  set('g-block', d.blocked || 0);
+  set('g-degrade', d.degraded || 0);
+  set('g-rate', d.blockRate || '0%');
+}
+async function resetStats() {
+  await fetch(`${BASE}/stats/reset`, {method:'DELETE'});
+  loadStats();
+}
+async function loadRules() {
+  const r = await fetch(`${BASE}/rules`);
+  const j = await r.json();
+  document.getElementById('rules-out').textContent = JSON.stringify(j.data, null, 2);
+}
+
+// ---- Warm Up 演示 ----
+async function demoWarmUp() {
+  const out = document.getElementById('warmup-out');
+  out.textContent = '设置 Warm Up 规则（QPS=10，behavior=1）...\n';
+  await fetch(`${BASE}/flow/rule?resource=sentinel-lab-qps&qps=10&behavior=1`, {method:'POST'});
+  out.textContent += '规则已设置，开始高并发压测（30并发，10秒）...\n';
+  out.textContent += '观察：前几秒大量限流（QPS≈3），逐渐减少限流（QPS爬升到10）\n\n';
+  const logEl = document.createElement('div');
+  logEl.className = 'log-stream';
+  out.after(logEl);
+  // 简单压测展示
+  let total = 0, pass = 0, block = 0;
+  const end = Date.now() + 10000;
+  const timer = setInterval(async () => {
+    if (Date.now() > end) { clearInterval(timer); out.textContent += `\n完成：总=${total} 通过=${pass} 限流=${block} 限流率=${(block/total*100).toFixed(1)}%`; return; }
+    for (let i = 0; i < 30; i++) {
+      fetch(`${BASE}/qps`).then(r => r.json()).then(j => {
+        total++;
+        if (j.data?.result === 'blocked') { block++; addLog(logEl, '[限流]', 'b'); }
+        else { pass++; addLog(logEl, '[通过]', 'p'); }
+      });
+    }
+  }, 200);
+}
+
+function switchTab(name) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  event.currentTarget.classList.add('active');
+}
+
+function toggleCard(header) {
+  header.classList.toggle('collapsed');
+  header.nextElementSibling.style.display = header.classList.contains('collapsed') ? 'none' : 'block';
+}
+
+// 连接检查
+fetch('/test/actuator/health').then(r=>r.json()).then(j=>{
+  const el = document.getElementById('connStatus');
+  el.textContent = j.status === 'UP' ? '✅ 服务正常' : '⚠️ '+j.status;
+  el.style.color = j.status === 'UP' ? '#68d391' : '#fc8181';
+}).catch(()=>{
+  document.getElementById('connStatus').textContent = '❌ 服务未启动';
+  document.getElementById('connStatus').style.color = '#fc8181';
+});
+</script>
+</body>
+</html>

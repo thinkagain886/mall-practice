@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Canal 删缓存练习</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', sans-serif; background: #0f1117; color: #e2e8f0; min-height: 100vh; }
+  header { background: #1a1d2e; padding: 14px 24px; border-bottom: 1px solid #2d3748; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  header h1 { font-size: 20px; color: #68d391; }
+  .badge { background: #2d3748; color: #a0aec0; padding: 3px 10px; border-radius: 12px; font-size: 12px; }
+  .main { padding: 20px; max-width: 960px; }
+  .card { background: #1a1d2e; border: 1px solid #2d3748; border-radius: 8px; margin-bottom: 16px; overflow: hidden; }
+  .card-head { padding: 12px 16px; background: #252840; color: #68d391; font-weight: bold; font-family: Consolas, monospace; }
+  .card-body { padding: 16px; }
+  .tip { background: #2d3748; border-left: 3px solid #68d391; padding: 8px 12px; margin-bottom: 12px; font-size: 12px; color: #9ae6b4; }
+  .flow { font-family: Consolas, monospace; font-size: 12px; color: #a0aec0; line-height: 1.8; background: #0f1117; padding: 12px; border-radius: 6px; margin-bottom: 12px; white-space: pre-wrap; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; align-items: center; }
+  .row label { font-size: 12px; color: #718096; width: 72px; }
+  input { background: #0f1117; border: 1px solid #4a5568; color: #e2e8f0; padding: 7px 10px; border-radius: 5px; width: 120px; }
+  .btn { padding: 7px 14px; border: none; border-radius: 5px; cursor: pointer; color: #fff; font-size: 13px; }
+  .btn-green { background: #276749; }
+  .btn-orange { background: #c05621; }
+  .btn-gray { background: #2d3748; color: #a0aec0; }
+  .output { margin-top: 10px; background: #0f1117; border: 1px solid #2d3748; border-radius: 5px; padding: 10px; font-family: Consolas, monospace; font-size: 12px; min-height: 48px; max-height: 240px; overflow: auto; white-space: pre-wrap; color: #68d391; }
+  .output.error { color: #fc8181; }
+  a { color: #63b3ed; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Canal 练习（官方 MQ）</h1>
+  <span class="badge">canal-server Docker 直出 canal-binlog</span>
+  <span class="badge">不必起 CanalApplication</span>
+  <a class="badge" href="http://localhost:8089" target="_blank">Canal Admin</a>
+  <a class="badge" href="/swagger-ui.html" target="_blank">Swagger</a>
+</header>
+<div class="main">
+  <div class="card">
+    <div class="card-head">链路</div>
+    <div class="card-body">
+      <div class="flow">UPDATE goods / user
+  → MySQL binlog
+  → canal-server（serverMode=rocketmq）
+  → Topic canal-binlog
+  → mall-test 删 Redis</div>
+      <p class="tip">Docker：docker compose --profile core --profile mq --profile canal up -d。IDEA 只起 mall-test。</p>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head">goods（id 默认 1）</div>
+    <div class="card-body">
+      <div class="row">
+        <label>goodsId</label><input id="gid" type="number" value="1">
+        <button class="btn btn-gray" onclick="call('GET','/goods?goodsId='+gid())">查库</button>
+        <button class="btn btn-green" onclick="call('POST','/seed-cache?kind=goods&id='+gid())">种缓存</button>
+        <button class="btn btn-gray" onclick="call('GET','/cache?kind=goods&id='+gid())">看缓存</button>
+        <button class="btn btn-orange" onclick="call('POST','/update-goods?goodsId='+gid()+'&name=canal-lab')">只改库</button>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head">user（id 默认 10001）</div>
+    <div class="card-body">
+      <div class="row">
+        <label>userId</label><input id="uid" type="number" value="10001">
+        <button class="btn btn-gray" onclick="call('GET','/user?userId='+uid())">查库</button>
+        <button class="btn btn-green" onclick="call('POST','/seed-cache?kind=user&id='+uid())">种缓存</button>
+        <button class="btn btn-gray" onclick="call('GET','/cache?kind=user&id='+uid())">看缓存</button>
+        <button class="btn btn-orange" onclick="call('POST','/update-user?userId='+uid())">只改库</button>
+      </div>
+      <div class="row">
+        <button class="btn btn-gray" onclick="loadEvents()">刷新事件</button>
+        <button class="btn btn-gray" onclick="call('POST','/events/clear')">清空事件</button>
+      </div>
+      <div class="output" id="out">先种缓存，再改库。</div>
+      <div class="output" id="ev">(events)</div>
+    </div>
+  </div>
+</div>
+<script>
+const BASE = '/test/canal/lab';
+const gid = () => document.getElementById('gid').value;
+const uid = () => document.getElementById('uid').value;
+function show(el, data, err) {
+  el.className = 'output' + (err ? ' error' : '');
+  el.textContent = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+}
+async function call(method, path) {
+  try {
+    const r = await fetch(BASE + path, { method });
+    const j = await r.json();
+    show(document.getElementById('out'), j, !r.ok || (j.code && j.code !== 200));
+  } catch (e) { show(document.getElementById('out'), String(e), true); }
+}
+async function loadEvents() {
+  try {
+    const r = await fetch(BASE + '/events');
+    show(document.getElementById('ev'), await r.json(), false);
+  } catch (e) { show(document.getElementById('ev'), String(e), true); }
+}
+setInterval(loadEvents, 2000);
+loadEvents();
+</script>
+</body>
+</html>

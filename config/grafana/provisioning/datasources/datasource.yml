@@ -1,0 +1,14 @@
+# Grafana 数据源自动装载（启动时读 /etc/grafana/provisioning/datasources）
+# 看板 JSON 里 datasource.uid 必须与这里的 uid 一致，否则面板空白
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    type: prometheus
+    # 与 config/grafana-dashboard.json 中 "uid": "prometheus" 对齐
+    uid: prometheus
+    # proxy：浏览器 → Grafana → Prometheus；勿用 direct（浏览器访问不到容器内网名）
+    access: proxy
+    # Compose 同网络内用服务名；不是 localhost:9090
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false

@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Redis 命令练习台</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', sans-serif; background: #0f1117; color: #e2e8f0; min-height: 100vh; }
+  header { background: #1a1d2e; padding: 16px 24px; border-bottom: 1px solid #2d3748; display: flex; align-items: center; gap: 12px; }
+  header h1 { font-size: 20px; color: #63b3ed; }
+  header .badge { background: #2d3748; color: #a0aec0; padding: 3px 10px; border-radius: 12px; font-size: 12px; }
+  .layout { display: flex; height: calc(100vh - 57px); }
+  /* 左侧 Tab */
+  .sidebar { width: 180px; background: #1a1d2e; border-right: 1px solid #2d3748; padding: 12px 0; flex-shrink: 0; }
+  .tab-btn { width: 100%; padding: 12px 18px; border: none; background: none; color: #a0aec0; text-align: left; cursor: pointer; font-size: 14px; border-left: 3px solid transparent; transition: all .15s; }
+  .tab-btn:hover { background: #2d3748; color: #e2e8f0; }
+  .tab-btn.active { background: #2d3748; color: #63b3ed; border-left-color: #63b3ed; }
+  .tab-btn .icon { margin-right: 8px; }
+  /* 主内容 */
+  .main { flex: 1; overflow-y: auto; padding: 20px; }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+  /* 命令卡片 */
+  .cmd-card { background: #1a1d2e; border: 1px solid #2d3748; border-radius: 8px; margin-bottom: 16px; overflow: hidden; }
+  .cmd-header { padding: 12px 16px; background: #252840; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+  .cmd-header .cmd-name { font-family: 'Courier New', monospace; color: #68d391; font-size: 14px; font-weight: bold; }
+  .cmd-header .cmd-desc { color: #a0aec0; font-size: 13px; flex: 1; }
+  .cmd-header .collapse-icon { color: #4a5568; font-size: 18px; transition: transform .2s; }
+  .cmd-header.collapsed .collapse-icon { transform: rotate(-90deg); }
+  .cmd-body { padding: 16px; border-top: 1px solid #2d3748; }
+  .scene-tip { background: #2d3748; border-left: 3px solid #63b3ed; padding: 8px 12px; margin-bottom: 12px; font-size: 12px; color: #90cdf4; border-radius: 0 4px 4px 0; }
+  /* 表单 */
+  .form-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; align-items: center; }
+  .form-row label { font-size: 12px; color: #718096; width: 80px; flex-shrink: 0; }
+  input[type=text], input[type=number] { background: #0f1117; border: 1px solid #4a5568; color: #e2e8f0; padding: 7px 10px; border-radius: 5px; font-size: 13px; flex: 1; min-width: 120px; outline: none; }
+  input:focus { border-color: #63b3ed; }
+  .btn { padding: 7px 16px; border-radius: 5px; border: none; cursor: pointer; font-size: 13px; font-weight: 500; transition: all .15s; }
+  .btn-blue { background: #2b6cb0; color: #fff; }
+  .btn-blue:hover { background: #3182ce; }
+  .btn-green { background: #276749; color: #fff; }
+  .btn-green:hover { background: #38a169; }
+  .btn-red { background: #742a2a; color: #fff; }
+  .btn-red:hover { background: #9b2c2c; }
+  .btn-gray { background: #2d3748; color: #a0aec0; }
+  .btn-gray:hover { background: #4a5568; color: #e2e8f0; }
+  /* 输出 */
+  .output { margin-top: 10px; background: #0f1117; border: 1px solid #2d3748; border-radius: 5px; padding: 10px 12px; font-family: 'Courier New', monospace; font-size: 13px; min-height: 40px; max-height: 280px; overflow-y: auto; white-space: pre-wrap; color: #68d391; }
+  .output.error { color: #fc8181; }
+  /* 类型标题 */
+  .type-header { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+  .type-badge { padding: 4px 14px; border-radius: 20px; font-size: 13px; font-weight: bold; }
+  .badge-string { background: #2a4365; color: #90cdf4; }
+  .badge-list   { background: #1a4731; color: #9ae6b4; }
+  .badge-set    { background: #44337a; color: #d6bcfa; }
+  .badge-zset   { background: #744210; color: #fbd38d; }
+  .badge-hash   { background: #742a2a; color: #fca5a5; }
+  .type-summary { color: #718096; font-size: 13px; line-height: 1.6; }
+  /* 场景对比表 */
+  .compare-table { width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 13px; }
+  .compare-table th { background: #2d3748; padding: 8px 12px; text-align: left; color: #a0aec0; }
+  .compare-table td { padding: 8px 12px; border-bottom: 1px solid #2d3748; }
+  .compare-table tr:hover td { background: #1e2235; }
+  /* 两列布局 */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 900px) { .two-col { grid-template-columns: 1fr; } .sidebar { width: 140px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🔴 Redis 命令练习台</h1>
+  <span class="badge">mall-test:8090</span>
+  <span class="badge" id="connStatus">连接中...</span>
+</header>
+<div class="layout">
+  <nav class="sidebar">
+    <button class="tab-btn active" onclick="switchTab('string')"><span class="icon">📝</span>String</button>
+    <button class="tab-btn" onclick="switchTab('list')"><span class="icon">📋</span>List</button>
+    <button class="tab-btn" onclick="switchTab('set')"><span class="icon">🔵</span>Set</button>
+    <button class="tab-btn" onclick="switchTab('zset')"><span class="icon">🏆</span>ZSet</button>
+    <button class="tab-btn" onclick="switchTab('hash')"><span class="icon">🗂️</span>Hash</button>
+    <button class="tab-btn" onclick="switchTab('scene')"><span class="icon">🚀</span>综合场景</button>
+  </nav>
+  <div class="main">
+
+    <!-- ==================== String ==================== -->
+    <div id="tab-string" class="tab-panel active">
+      <div class="type-header">
+        <span class="type-badge badge-string">String</span>
+        <div class="type-summary">最基础的 KV 结构 · 值可以是字符串、数字（支持原子增减）· 最大 512MB<br>
+          适合：Token存储 / 对象缓存(JSON) / 计数器 / 分布式锁 / 幂等Key</div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-header" onclick="toggleCard(this)">
+          <span class="cmd-name">SET key value [EX ttl]</span>
+          <span class="cmd-desc">写入值，可设过期时间</span>
+          <span class="collapse-icon">▾</span>
+        </div>
+        <div class="cmd-body">
+          <div class="scene-tip">💡 场景：set('goods:detail:1', '{...}', 1800) 缓存商品详情30分钟 · set('user:token:uid', jwt, 7200) 存Token</div>
+          <div class="form-row"><label>key</label><input id="s-set-key" type="text" placeholder="如 test:name" value="lab:user:token:1"></div>
+          <div class="form-row"><label>value</label><input id="s-set-val" type="text" placeholder="值" value="eyJhbGciOiJIUzI1NiJ9.test"></div>
+          <div class="form-row"><label>ttl(秒)</label><input id="s-set-ttl" type="number" placeholder="-1=不设TTL" value="120"></div>
+          <div class="form-row"><button class="btn btn-blue" onclick="strSet()">执行 SET</button><button class="btn btn-gray" onclick="fillRandom('s-set-key','lab:user:token:'+randId())">随机key</button></div>
+          <div class="output" id="s-set-out">等待执行...</div>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="cmd-card">
+          <div class="cmd-header" onclick="toggleCard(this)">
+            <span class="cmd-name">GET key</span><span class="cmd-desc">读取值</span><span class="collapse-icon">▾</span>
+          </div>
+          <div class="cmd-body">
+            <div class="scene-tip">💡 返回 nil 表示缓存不存在（触发缓存穿透）</div>
+            <div class="form-row"><label>key</label><input id="s-get-key" type="text" value="lab:user:token:1"></div>
+            <button class="btn btn-blue" onclick="strGet()">执行 GET</button>
+            <div class="output" id="s-get-out">等待执行...</div>
+          </div>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-header" onclick="toggleCard(this)">
+            <span class="cmd-name">TTL / EXISTS / DEL</span><span class="cmd-desc">查询Key信息</span><span class="collapse-icon">▾</span>
+          </div>
+          <div class="cmd-body">
+            <div class="scene-tip">💡 TTL=-1永久 | -2不存在。生产上每个Key必须设TTL！</div>
+            <div class="form-row"><label>key</label><input id="s-info-key" type="text" value="lab:user:token:1"></div>
+            <div class="form-row">
+              <button class="btn btn-blue" onclick="strInfo()">查询INFO</button>
+              <button class="btn btn-red" onclick="strDel()">DEL 删除</button>
+            </div>
+            <div class="output" id="s-info-out">等待执行...</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-header" onclick="toggleCard(this)">
+          <span class="cmd-name">SETNX key value ttl</span>
+          <span class="cmd-desc">仅不存在时设置（原子）</span>
+          <span class="collapse-icon">▾</span>
+        </div>
+        <div class="cmd-body">
+          <div class="scene-tip">💡 场景：分布式锁 setnx('lock:order:1', serverId, 30s) · MQ幂等 setnx('mq:consumed:msgId', '1', 86400s)<br>
+            连续执行两次：第一次成功（返回true），第二次失败（返回false）→ 体验原子性</div>
+          <div class="form-row"><label>key</label><input id="s-nx-key" type="text" value="lab:lock:order:1"></div>
+          <div class="form-row"><label>value</label><input id="s-nx-val" type="text" value="server-node-1"></div>
+          <div class="form-row"><label>ttl(秒)</label><input id="s-nx-ttl" type="number" value="30"></div>
+          <button class="btn btn-green" onclick="strSetnx()">执行 SETNX（多点几次看效果）</button>
+          <div class="output" id="s-nx-out">等待执行...</div>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-header" onclick="toggleCard(this)">
+          <span class="cmd-name">INCR / INCRBY / DECRBY</span>
+          <span class="cmd-desc">原子计数器</span>
+          <span class="collapse-icon">▾</span>
+        </div>
+        <div class="cmd-body">
+          <div class="scene-tip">💡 场景：接口限流计数 incr('rate:api:/seckill:uid:1') · 商品销量统计 · 点赞数<br>
+            为什么用Redis不用DB？→ 原子操作，无并发问题，速度快100倍</div>
+          <div class="form-row"><label>key</label><input id="s-incr-key" type="text" value="lab:pv:page:home"></div>
+          <div class="form-row"><label>delta</label><input id="s-incr-delta" type="number" value="1"></div>
+          <div class="form-row">
+            <button class="btn btn-green" onclick="strIncr(1)">INCRBY +delta</button>
+            <button class="btn btn-red" onclick="strIncr(-1)">DECRBY -delta</button>
+            <button class="btn btn-gray" onclick="strInfo2()">查看当前值</button>
+          </div>
+          <div class="output" id="s-incr-out">等待执行...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== List ==================== -->
+    <div id="tab-list" class="tab-panel">
+      <div class="type-header">
+        <span class="type-badge badge-list">List</span>
+        <div class="type-summary">有序、可重复的链表 · 支持两端 O(1) push/pop · 下标访问 O(n)<br>
+          适合：消息队列(RPUSH+LPOP) / 最新N条动态(LPUSH+LTRIM) / 操作日志</div>
+      </div>
+      <table class="compare-table">
+        <tr><th>模式</th><th>命令</th><th>场景</th></tr>
+        <tr><td>FIFO队列</td><td>RPUSH + LPOP</td><td>消息队列、任务队列</td></tr>
+        <tr><td>栈</td><td>LPUSH + LPOP</td><td>浏览历史（最新在前）</td></tr>
+        <tr><td>最新N条</td><td>LPUSH + LTRIM 0 99</td><td>最新100条动态/消息</td></tr>
+      </table>
+      <div class="two-col">
+        <div class="cmd-card">
+          <div class="cmd-header" onclick="toggleCard(this)">
+            <span class="cmd-name">RPUSH / LPUSH</span><span class="cmd-desc">入队/入栈</span><span class="collapse-icon">▾</span>
+          </div>
+          <div class="cmd-body">
+            <div class="scene-tip">💡 RPUSH=右入（队列生产者） · LPUSH=左入（最新动态）</div>
+            <div class="form-row"><label>key</label><input id="l-push-key" type="text" value="lab:notify:queue"></div>
+            <div class="form-row"><label>values</label><input id="l-push-vals" type="text" placeholder="多个值用逗号分隔" value="msg1,msg2,msg3"></div>
+            <div class="form-row">
+              <button class="btn btn-green" onclick="listPush('right')">RPUSH</button>
+              <button class="btn btn-blue" onclick="listPush('left')">LPUSH</button>
+            </div>
+            <div class="output" id="l-push-out">等待执行...</div>
+          </div>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-header" onclick="toggleCard(this)">
+            <span class="cmd-name">LPOP / RPOP</span><span class="cmd-desc">出队/出栈</span><span class="collapse-icon">▾</span>
+          </div>
+          <div class="cmd-body">
+            <div class="scene-tip">💡 LPOP返回null=队列空。生产用BLPOP（阻塞等待）</div>
+            <div class="form-row"><label>key</label><input id="l-pop-key" type="text" value="lab:notify:queue"></div>
+            <div class="form-row">
+              <button class="btn btn-red" onclick="listPop('left')">LPOP（消费队列）</button>
+              <button class="btn btn-gray" onclick="listPop('right')">RPOP</button>
+            </div>
+            <div class="output" id="l-pop-out">等待执行...</div>
+          </div>
+        </div>
+      </div>
+      <div class="cmd-card">
+        <div class="cmd-header" onclick="toggleCard(this)">
+          <span class="cmd-name">LRANGE / LLEN</span><span class="cmd-desc">查看队列内容</span><span class="collapse-icon">▾</span>
+        </div>
+        <div class="cmd-body">
+          <div class="form-row"><label>key</label><input id="l-all-key" type="text" value="lab:notify:queue"></div>
+          <button class="btn btn-blue" onclick="listAll()">查看全部元素</button>
+          <div class="output" id="l-all-out">等待执行...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== Set ==================== -->
+    <div id="tab-set" class="tab-panel">
+      <div class="type-header">
+        <span class="type-badge badge-set">Set</span>
+        <div class="type-summary">无序、不重复的集合 · SADD/SISMEMBER O(1) · 支持交并差运算<br>
+          适合：UV去重 / 用户标签 / 共同关注 / 抽奖（SRANDMEMBER）</div>
+      </div>
+      <div class="two-col">
+        <div class="cmd-card">
+          <div class="cmd-header" onclick="toggleCard(this)">
+            <span class="cmd-name">SADD / SMEMBERS</span><span class="cmd-desc">添加和查看成员</span><span class="collapse-icon">▾</span>
+          </div>
+          <div class="cmd-body">
+            <div class="scene-tip">💡 实验：创建两个Set，key1=user:fans:A  key2=user:fans:B，添加不同成员，然后用集合运算</div>
+            <div class="form-row"><label>key</label><input id="set-add-key" type="text" value="lab:user:fans:A"></div>
+            <div class="form-row"><label>members</label><input id="set-add-members" type="text" placeholder="逗号分隔" value="user1,user2,user3,user4"></div>
+            <div class="form-row">
+              <button class="btn btn-green" onclick="setAdd()">SADD</button>
+              <button class="btn btn-blue" onclick="setAll()">SMEMBERS</button>
+            </div>
+            <div class="output" id="set-add-out">等待执行...</div>
+          </div>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-header" onclick="toggleCard(this)">
+            <span class="cmd-name">SISMEMBER</span><span class="cmd-desc">O(1) 判断是否存在</span><span class="collapse-icon">▾</span>
+          </div>
+          <div class="cmd-body">
+            <div class="scene-tip">💡 场景：用户是否已参与活动、黑名单判断。比 DB 快100倍</div>
+            <div class="form-row"><label>key</label><input id="set-ism-key" type="text" value="lab:user:fans:A"></div>
+            <div class="form-row"><label>member</label><input id="set-ism-mem" type="text" value="user2"></div>
+            <button class="btn btn-blue" onclick="setIsMember()">SISMEMBER</button>
+            <div class="output" id="set-ism-out">等待执行...</div>
+          </div>
+        </div>
+      </div>
+      <div class="cmd-card">
+        <div class="cmd-header" onclick="toggleCard(this)">
+          <span class="cmd-name">交集 / 并集 / 差集</span>
+          <span class="cmd-desc">集合运算（先在上面建两个Set再试）</span>
+          <span class="collapse-icon">▾</span>
+        </div>
+        <div class="cmd-body">
+          <div class="scene-tip">💡 交集=共同关注 | 并集=全部关注 | 差集(A-B)=A关注但B没关注的人（可能认识的人）</div>
+          <div class="form-row"><label>key1</label><input id="set-op-k1" type="text" value="lab:user:fans:A"></div>
+          <div class="form-row"><label>key2</label><input id="set-op-k2" type="text" value="lab:user:fans:B"></div>
+          <div class="form-row"><label>destKey</label><input id="set-op-dest" type="text" value="lab:set:op:result"></div>
+          <div class="form-row">
+            <button class="btn btn-blue" onclick="setOp('inter')">交集 SINTER</button>
+            <button class="btn btn-green" onclick="setOp('union')">并集 SUNION</button>
+            <button class="btn btn-gray" onclick="setOp('diff')">差集 SDIFF</button>
+          </div>
+          <div class="output" id="set-op-out">等待执行...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== ZSet ==================== -->
+    <div id="tab-zset" class="tab-panel">
+      <div class="type-header">
+        <span class="type-badge badge-zset">ZSet</span>
+        <div class="type-summary">有序集合，每个元素带 score 浮点分数 · ZADD/ZRANGE O(log N)<br>
+          适合：排行榜(score=销量/分数) / 延迟队列(score=执行时间戳) / 优先级队列</div>
+      </div>
+      <div class="two-col">
+        <div class="cmd-card">
+          <div class="cmd-header" onclick="toggleCard(this)">
+            <span class="cmd-name">ZADD / ZINCRBY</span><span class="cmd-desc">添加和更新分数</span><span class="collapse-icon">▾</span>
+          </div>
+          <div class="cmd-body">
+            <div class="scene-tip">💡 ZINCRBY 不用先读再写，直接原子 +delta。场景：商品销量+1</div>
+            <div class="form-row"><label>key</label><input id="z-add-key" type="text" value="lab:rank:sales"></div>
+            <div class="form-row"><label>member</label><input id="z-add-mem" type="text" value="goods:1001"></div>
+            <div class="form-row"><label>score</label><input id="z-add-score" type="number" value="100"></div>
+            <div class="form-row">
+              <button class="btn btn-green" onclick="zAdd()">ZADD</button>
+              <button class="btn btn-blue" onclick="zIncr()">ZINCRBY +score</button>
+            </div>
+            <div class="output" id="z-add-out">等待执行...</div>
+          </div>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-header" onclick="toggleCard(this)">
+            <span class="cmd-name">ZSCORE / ZRANK</span><span class="cmd-desc">查分数和排名</span><span class="collapse-icon">▾</span>
+          </div>
+          <div class="cmd-body">
+            <div class="form-row"><label>key</label><input id="z-rank-key" type="text" value="lab:rank:sales"></div>
+            <div class="form-row"><label>member</label><input id="z-rank-mem" type="text" value="goods:1001"></div>
+            <button class="btn btn-blue" onclick="zRankInfo()">查询排名信息</button>
+            <div class="output" id="z-rank-out">等待执行...</div>
+          </div>
+        </div>
+      </div>
+      <div class="cmd-card">
+        <div class="cmd-header" onclick="toggleCard(this)">
+          <span class="cmd-name">ZREVRANGE Top N（排行榜）</span>
+          <span class="cmd-desc">逆序取前N名</span>
+          <span class="collapse-icon">▾</span>
+        </div>
+        <div class="cmd-body">
+          <div class="scene-tip">💡 先用ZADD加几个商品不同分数，然后查Top N排行榜</div>
+          <div class="form-row"><label>key</label><input id="z-topn-key" type="text" value="lab:rank:sales"></div>
+          <div class="form-row"><label>Top N</label><input id="z-topn-n" type="number" value="5"></div>
+          <button class="btn btn-blue" onclick="zTopN()">查排行榜</button>
+          <div class="output" id="z-topn-out">等待执行...</div>
+        </div>
+      </div>
+      <div class="cmd-card">
+        <div class="cmd-header" onclick="toggleCard(this)">
+          <span class="cmd-name">ZRANGEBYSCORE（延迟队列）</span>
+          <span class="cmd-desc">按分数范围查，score=时间戳</span>
+          <span class="collapse-icon">▾</span>
+        </div>
+        <div class="cmd-body">
+          <div class="scene-tip">💡 延迟队列原理：ZADD key 执行时间戳(score) taskId(member)。定时任务 ZRANGEBYSCORE key 0 now 取到期任务</div>
+          <div class="form-row"><label>key</label><input id="z-score-key" type="text" value="lab:rank:sales"></div>
+          <div class="form-row"><label>min score</label><input id="z-score-min" type="number" value="0"></div>
+          <div class="form-row"><label>max score</label><input id="z-score-max" type="number" value="999"></div>
+          <button class="btn btn-blue" onclick="zByScore()">ZRANGEBYSCORE</button>
+          <div class="output" id="z-score-out">等待执行...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== Hash ==================== -->
+    <div id="tab-hash" class="tab-panel">
+      <div class="type-header">
+        <span class="type-badge badge-hash">Hash</span>
+        <div class="type-summary">字段-值映射 · 字段级读写（不用读整个对象）· HSET/HGET O(1)<br>
+          适合：用户信息对象 / 购物车(field=goodsId value=qty) / 配置表</div>
+      </div>
+      <div class="scene-tip" style="margin-bottom:16px">
+        💡 Hash vs String+JSON：购物车用 Hash → 用户加购只需 HINCRBY cart:uid goodsId 1（O(1)，不用读整个JSON再序列化写回）
+      </div>
+      <div class="two-col">
+        <div class="cmd-card">
+          <div class="cmd-header" onclick="toggleCard(this)">
+            <span class="cmd-name">HMSET（批量设置对象）</span><span class="cmd-desc">一次写入多个字段</span><span class="collapse-icon">▾</span>
+          </div>
+          <div class="cmd-body">
+            <div class="scene-tip">💡 场景：存用户信息 hmset user:1 name:张三 age:28 score:9999</div>
+            <div class="form-row"><label>key</label><input id="h-mset-key" type="text" value="lab:user:info:1"></div>
+            <div class="form-row"><label>fields(JSON)</label><input id="h-mset-map" type="text" value='{"name":"张三","age":"28","city":"北京","score":"0"}'></div>
+            <button class="btn btn-green" onclick="hMSet()">HMSET</button>
+            <div class="output" id="h-mset-out">等待执行...</div>
+          </div>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-header" onclick="toggleCard(this)">
+            <span class="cmd-name">HSET（更新单字段）</span><span class="cmd-desc">字段级更新，不影响其他字段</span><span class="collapse-icon">▾</span>
+          </div>
+          <div class="cmd-body">
+            <div class="scene-tip">💡 只修改city，name/age不受影响。String+JSON做不到这点</div>
+            <div class="form-row"><label>key</label><input id="h-set-key" type="text" value="lab:user:info:1"></div>
+            <div class="form-row"><label>field</label><input id="h-set-field" type="text" value="city"></div>
+            <div class="form-row"><label>value</label><input id="h-set-val" type="text" value="上海"></div>
+            <button class="btn btn-blue" onclick="hSet()">HSET</button>
+            <div class="output" id="h-set-out">等待执行...</div>
+          </div>
+        </div>
+      </div>
+      <div class="two-col">
+        <div class="cmd-card">
+          <div class="cmd-header" onclick="toggleCard(this)">
+            <span class="cmd-name">HGET / HGETALL</span><span class="cmd-desc">读单字段或整个对象</span><span class="collapse-icon">▾</span>
+          </div>
+          <div class="cmd-body">
+            <div class="form-row"><label>key</label><input id="h-get-key" type="text" value="lab:user:info:1"></div>
+            <div class="form-row"><label>field(空=全部)</label><input id="h-get-field" type="text" placeholder="留空=HGETALL"></div>
+            <button class="btn btn-blue" onclick="hGet()">HGET / HGETALL</button>
+            <div class="output" id="h-get-out">等待执行...</div>
+          </div>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-header" onclick="toggleCard(this)">
+            <span class="cmd-name">HINCRBY（字段原子递增）</span><span class="cmd-desc">不用读写整个对象</span><span class="collapse-icon">▾</span>
+          </div>
+          <div class="cmd-body">
+            <div class="scene-tip">💡 场景：购物车 hincrby cart:uid goodsId 1 · 用户积分 hincrby user:1 score 100</div>
+            <div class="form-row"><label>key</label><input id="h-incr-key" type="text" value="lab:user:info:1"></div>
+            <div class="form-row"><label>field</label><input id="h-incr-field" type="text" value="score"></div>
+            <div class="form-row"><label>delta</label><input id="h-incr-delta" type="number" value="100"></div>
+            <button class="btn btn-green" onclick="hIncr()">HINCRBY（多点几次）</button>
+            <div class="output" id="h-incr-out">等待执行...</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 综合场景 ==================== -->
+    <div id="tab-scene" class="tab-panel">
+      <div class="type-header">
+        <span class="type-badge badge-string">综合场景</span>
+        <div class="type-summary">真实业务场景练习：购物车 / 排行榜 / UV统计</div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-header" onclick="toggleCard(this)">
+          <span class="cmd-name">🛒 购物车（Hash）</span>
+          <span class="cmd-desc">key=cart:{uid}  field=goodsId  value=qty</span>
+          <span class="collapse-icon">▾</span>
+        </div>
+        <div class="cmd-body">
+          <div class="scene-tip">💡 为什么用Hash？添加/修改数量只需 HINCRBY，无需读取整个购物车。微信支付场景：每次加购 O(1)</div>
+          <div class="form-row"><label>用户ID</label><input id="sc-cart-uid" type="text" value="user001"></div>
+          <div class="form-row"><label>商品ID</label><input id="sc-cart-gid" type="text" value="goods:1001"></div>
+          <div class="form-row"><label>数量</label><input id="sc-cart-qty" type="number" value="1"></div>
+          <button class="btn btn-green" onclick="scCart()">加入购物车（HINCRBY）</button>
+          <div class="output" id="sc-cart-out">等待执行...</div>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-header" onclick="toggleCard(this)">
+          <span class="cmd-name">🏆 销量排行榜（ZSet）</span>
+          <span class="cmd-desc">每次购买触发 ZINCRBY，实时排行</span>
+          <span class="collapse-icon">▾</span>
+        </div>
+        <div class="cmd-body">
+          <div class="scene-tip">💡 为什么用ZSet？score自动排序，ZREVRANGE O(log N) 直接取Top N。DB排序需全表扫描</div>
+          <div class="form-row"><label>商品ID</label><input id="sc-rank-gid" type="text" value="goods:1001"></div>
+          <div class="form-row"><label>销量增量</label><input id="sc-rank-cnt" type="number" value="1"></div>
+          <button class="btn btn-blue" onclick="scRank()">记录销售 → 查Top5</button>
+          <div class="output" id="sc-rank-out">等待执行...</div>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-header" onclick="toggleCard(this)">
+          <span class="cmd-name">👁️ 页面UV统计（Set）</span>
+          <span class="cmd-desc">Set自动去重，SCARD = UV</span>
+          <span class="collapse-icon">▾</span>
+        </div>
+        <div class="cmd-body">
+          <div class="scene-tip">💡 同一用户多次访问只算1次UV（Set不重复特性）。相同userId多点几次，UV不会增加</div>
+          <div class="form-row"><label>页面</label><input id="sc-uv-page" type="text" value="home"></div>
+          <div class="form-row"><label>用户ID</label><input id="sc-uv-uid" type="text" value="user001"></div>
+          <button class="btn btn-green" onclick="scUV()">模拟访问（重复点看UV变化）</button>
+          <div class="output" id="sc-uv-out">等待执行...</div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /main -->
+</div><!-- /layout -->
+
+<script>
+const BASE = '/test/redis/lab';
+function randId() { return Math.floor(Math.random()*9000+1000); }
+function fillRandom(id, val) { document.getElementById(id).value = val; }
+
+async function req(method, path, body, outId) {
+  const out = document.getElementById(outId);
+  out.className = 'output';
+  out.textContent = '请求中...';
+  try {
+    const opts = { method, headers: {'Content-Type':'application/json'} };
+    if (body) opts.body = JSON.stringify(body);
+    const r = await fetch(BASE + path, opts);
+    const json = await r.json();
+    if (json.code === 200 || json.code === 0) {
+      out.textContent = JSON.stringify(json.data, null, 2);
+    } else {
+      out.className = 'output error';
+      out.textContent = 'Error: ' + (json.msg || JSON.stringify(json));
+    }
+  } catch(e) {
+    out.className = 'output error';
+    out.textContent = 'Error: ' + e.message;
+  }
+}
+
+async function get(path, params, outId) {
+  const qs = new URLSearchParams(params).toString();
+  await req('GET', path + (qs ? '?' + qs : ''), null, outId);
+}
+
+function switchTab(name) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  event.currentTarget.classList.add('active');
+}
+
+function toggleCard(header) {
+  header.classList.toggle('collapsed');
+  const body = header.nextElementSibling;
+  body.style.display = header.classList.contains('collapsed') ? 'none' : 'block';
+}
+
+// ===== String =====
+function strSet() {
+  req('POST', '/string/set', {key: v('s-set-key'), value: v('s-set-val'), ttlSeconds: parseInt(v('s-set-ttl'))}, 's-set-out');
+}
+function strGet() { get('/string/get', {key: v('s-get-key')}, 's-get-out'); }
+function strInfo() { get('/string/info', {key: v('s-info-key')}, 's-info-out'); }
+function strInfo2() { get('/string/info', {key: v('s-incr-key')}, 's-incr-out'); }
+function strDel() {
+  req('DELETE', '/string/del?key=' + encodeURIComponent(v('s-info-key')), null, 's-info-out');
+}
+function strSetnx() {
+  req('POST', '/string/setnx', {key: v('s-nx-key'), value: v('s-nx-val'), ttlSeconds: parseInt(v('s-nx-ttl'))}, 's-nx-out');
+}
+function strIncr(sign) {
+  const delta = parseInt(v('s-incr-delta')) * sign;
+  const path = sign > 0 ? '/string/incr' : '/string/decr';
+  req('POST', path, {key: v('s-incr-key'), delta: Math.abs(delta)}, 's-incr-out');
+}
+
+// ===== List =====
+function listPush(dir) {
+  const vals = v('l-push-vals').split(',').map(s=>s.trim()).filter(Boolean);
+  const path = dir === 'right' ? '/list/rpush' : '/list/lpush';
+  req('POST', path, {key: v('l-push-key'), values: vals}, 'l-push-out');
+}
+function listPop(dir) {
+  const path = dir === 'left' ? '/list/lpop' : '/list/rpop';
+  req('DELETE', path + '?key=' + encodeURIComponent(v('l-pop-key')), null, 'l-pop-out');
+}
+function listAll() { get('/list/all', {key: v('l-all-key')}, 'l-all-out'); }
+
+// ===== Set =====
+function setAdd() {
+  const members = v('set-add-members').split(',').map(s=>s.trim()).filter(Boolean);
+  req('POST', '/set/add', {key: v('set-add-key'), members}, 'set-add-out');
+}
+function setAll() { get('/set/all', {key: v('set-add-key')}, 'set-add-out'); }
+function setIsMember() { get('/set/ismember', {key: v('set-ism-key'), member: v('set-ism-mem')}, 'set-ism-out'); }
+function setOp(op) {
+  req('POST', '/set/op?op=' + op, {key1: v('set-op-k1'), key2: v('set-op-k2'), destKey: v('set-op-dest')}, 'set-op-out');
+}
+
+// ===== ZSet =====
+function zAdd() {
+  req('POST', '/zset/add', {key: v('z-add-key'), member: v('z-add-mem'), score: parseFloat(v('z-add-score'))}, 'z-add-out');
+}
+function zIncr() {
+  req('POST', '/zset/incr', {key: v('z-add-key'), member: v('z-add-mem'), delta: parseFloat(v('z-add-score'))}, 'z-add-out');
+}
+function zRankInfo() { get('/zset/rank', {key: v('z-rank-key'), member: v('z-rank-mem')}, 'z-rank-out'); }
+function zTopN() {
+  const n = parseInt(v('z-topn-n')) - 1;
+  get('/zset/topn', {key: v('z-topn-key'), start: 0, end: n}, 'z-topn-out');
+}
+function zByScore() {
+  get('/zset/byscore', {key: v('z-score-key'), min: v('z-score-min'), max: v('z-score-max')}, 'z-score-out');
+}
+
+// ===== Hash =====
+function hMSet() {
+  try {
+    const map = JSON.parse(v('h-mset-map'));
+    req('POST', '/hash/mset', {key: v('h-mset-key'), map}, 'h-mset-out');
+  } catch(e) { document.getElementById('h-mset-out').textContent = 'JSON格式错误: ' + e.message; }
+}
+function hSet() {
+  req('POST', '/hash/set', {key: v('h-set-key'), field: v('h-set-field'), value: v('h-set-val')}, 'h-set-out');
+}
+function hGet() { get('/hash/get', {key: v('h-get-key'), field: v('h-get-field')}, 'h-get-out'); }
+function hIncr() {
+  req('POST', '/hash/incr', {key: v('h-incr-key'), field: v('h-incr-field'), delta: parseInt(v('h-incr-delta'))}, 'h-incr-out');
+}
+
+// ===== 综合场景 =====
+function scCart() {
+  fetch('/redis/lab/scene/cart/add?uid='+v('sc-cart-uid')+'&goodsId='+v('sc-cart-gid')+'&qty='+v('sc-cart-qty'), {method:'POST'})
+    .then(r=>r.json()).then(j => { document.getElementById('sc-cart-out').textContent = JSON.stringify(j.data, null, 2); });
+}
+function scRank() {
+  fetch('/redis/lab/scene/rank/sell?goodsId='+v('sc-rank-gid')+'&sellCount='+v('sc-rank-cnt'), {method:'POST'})
+    .then(r=>r.json()).then(j => { document.getElementById('sc-rank-out').textContent = JSON.stringify(j.data, null, 2); });
+}
+function scUV() {
+  fetch('/redis/lab/scene/uv/visit?pageKey='+v('sc-uv-page')+'&userId='+v('sc-uv-uid'), {method:'POST'})
+    .then(r=>r.json()).then(j => { document.getElementById('sc-uv-out').textContent = JSON.stringify(j.data, null, 2); });
+}
+
+function v(id) { return document.getElementById(id).value; }
+
+// 连接状态检测
+fetch('/test/actuator/health').then(r=>r.json()).then(j=>{
+  const el = document.getElementById('connStatus');
+  el.textContent = j.status === 'UP' ? '✅ 服务正常' : '⚠️ ' + j.status;
+  el.style.color = j.status === 'UP' ? '#68d391' : '#fc8181';
+}).catch(()=>{
+  document.getElementById('connStatus').textContent = '❌ 服务未启动';
+  document.getElementById('connStatus').style.color = '#fc8181';
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+# Prometheus 告警规则（练习场）：在 Status→Rules 可看 firing；未接 Alertmanager 故不推送
+# 指标名来自 Micrometer：点号变下划线，Counter 常带 _total
+
+groups:
+  # ---------- JVM ----------
+  - name: mall-jvm
+    rules:
+      - alert: JvmHeapHigh
+        # used/max > 85%；for 表示持续多久才报警，避免 GC 瞬间尖刺
+        expr: (jvm_memory_used_bytes{area="heap"} / jvm_memory_max_bytes{area="heap"}) > 0.85
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "JVM heap > 85% on {{ $labels.application }}"
+
+  # ---------- HTTP ----------
+  - name: mall-http
+    rules:
+      - alert: HttpErrorRateHigh
+        # 5xx 占比 = 5xx QPS / 总 QPS；依赖 http_server_requests_seconds_count
+        expr: |
+          sum(rate(http_server_requests_seconds_count{status=~"5.."}[2m]))
+          /
+          sum(rate(http_server_requests_seconds_count[2m])) > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "HTTP 5xx ratio > 5%"
+
+  # ---------- 秒杀业务 ----------
+  - name: mall-seckill
+    rules:
+      - alert: SeckillSuccessLow
+        # 成功率 = success / (success+fail)；无流量时分母为 0 不会误报（表达式为 NaN）
+        expr: |
+          (sum(rate(seckill_success_total[5m])) /
+          (sum(rate(seckill_success_total[5m])) + sum(rate(seckill_fail_total[5m])))) < 0.9
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "seckill success ratio < 90%"
+
+  # ---------- 秒杀线程池 ----------
+  - name: mall-threadpool
+    rules:
+      - alert: SeckillQueueBacklog
+        # 队列容量 500，>400 ≈ 80% 积压；指标来自 order 的 ThreadPoolMonitor
+        expr: thread_pool_queue_size{pool="seckill"} > 400
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "seckill queue > 80% of 500"

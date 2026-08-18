@@ -1,0 +1,10 @@
+# Grafana 看板自动装载：扫描 options.path 下的 *.json
+# compose 挂载：mall.json（应用）+ infra.json（MySQL/Redis/RocketMQ）
+apiVersion: 1
+providers:
+  - name: mall
+    # UI 左侧文件夹名
+    folder: Mall
+    type: file
+    options:
+      path: /etc/grafana/dashboards

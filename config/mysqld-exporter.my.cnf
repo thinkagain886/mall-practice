@@ -1,0 +1,6 @@
+# mysqld-exporter 读 MySQL 凭证（练习环境 root；容器内连 mysql:3306，非宿主机 3309）
+[client]
+user=root
+password=root123
+host=mysql
+port=3306

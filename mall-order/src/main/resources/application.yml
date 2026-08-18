@@ -1,0 +1,32 @@
+# 本地底稿：只连 Nacos。其余 → Nacos DataId=mall-order.yaml / Group=nacos
+# 离线：NACOS_ENABLED=false + profile=local
+server:
+  port: 8083
+spring:
+  application:
+    name: mall-order
+  cloud:
+    nacos:
+      discovery:
+        enabled: ${NACOS_ENABLED:true}
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+        fail-fast: false
+        metadata:
+          version: ${NACOS_INSTANCE_VERSION:release}
+      config:
+        enabled: ${NACOS_ENABLED:true}
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+        group: nacos
+        file-extension: yaml
+        refresh-enabled: true
+        import-check:
+          enabled: true
+  config:
+    import:
+      - optional:nacos:mall-order.yaml?group=nacos&refreshEnabled=true
+# rocketmq 装配条件属性必须在 bootstrap 阶段可见，不能依赖 Nacos config.import
+# name-server / producer.group 走环境变量注入，超时/重试等详细配置留 Nacos
+rocketmq:
+  name-server: ${ROCKETMQ_ADDR:127.0.0.1:9876}
+  producer:
+    group: mall-order-producer

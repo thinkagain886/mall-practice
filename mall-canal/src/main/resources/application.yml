@@ -1,0 +1,33 @@
+# 本地底稿：只连 Nacos。其余 → Nacos DataId=mall-canal.yaml / Group=nacos
+server:
+  port: 8085
+spring:
+  application:
+    name: mall-canal
+  cloud:
+    nacos:
+      discovery:
+        enabled: ${NACOS_ENABLED:true}
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+        fail-fast: false
+        metadata:
+          version: ${NACOS_INSTANCE_VERSION:release}
+      config:
+        enabled: ${NACOS_ENABLED:true}
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+        group: nacos
+        file-extension: yaml
+        refresh-enabled: true
+        import-check:
+          enabled: true
+  config:
+    import:
+      - optional:nacos:mall-canal.yaml?group=nacos&refreshEnabled=true
+rocketmq:
+  name-server: ${ROCKETMQ_ADDR:127.0.0.1:9876}
+  producer:
+    group: mall-canal-producer
+# Docker canal-server 已改为 rocketmq 直出；本模块默认不再拉 TCP 11111
+canal:
+  tcp-client:
+    enabled: false

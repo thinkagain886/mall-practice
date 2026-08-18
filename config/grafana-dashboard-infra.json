@@ -1,0 +1,165 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [
+    {
+      "title": "Mall Practice（应用）",
+      "type": "link",
+      "url": "/d/mall-practice/mall-practice"
+    }
+  ],
+  "panels": [
+    {
+      "id": 100,
+      "type": "row",
+      "title": "MySQL",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "collapsed": false
+    },
+    {
+      "id": 101,
+      "type": "stat",
+      "title": "MySQL UP",
+      "description": "mysqld-exporter 的 mysql_up；1=可连上库。",
+      "gridPos": { "h": 6, "w": 4, "x": 0, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }
+          ]
+        },
+        "overrides": []
+      },
+      "targets": [{ "expr": "mysql_up", "legendFormat": "mysql" }]
+    },
+    {
+      "id": 102,
+      "type": "timeseries",
+      "title": "Threads connected vs max",
+      "description": "当前连接数 vs max_connections。接近上限要扩连接池或查慢查询占连接。",
+      "gridPos": { "h": 6, "w": 10, "x": 4, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "mysql_global_status_threads_connected", "legendFormat": "connected" },
+        { "expr": "mysql_global_variables_max_connections", "legendFormat": "max_connections" }
+      ]
+    },
+    {
+      "id": 103,
+      "type": "timeseries",
+      "title": "Questions QPS",
+      "description": "mysql_global_status_questions 的 rate，近似 SQL 请求速率。",
+      "gridPos": { "h": 6, "w": 10, "x": 14, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "ops" }, "overrides": [] },
+      "targets": [
+        { "expr": "rate(mysql_global_status_questions[1m])", "legendFormat": "questions/s" }
+      ]
+    },
+    {
+      "id": 200,
+      "type": "row",
+      "title": "Redis",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 7 },
+      "collapsed": false
+    },
+    {
+      "id": 201,
+      "type": "stat",
+      "title": "Redis UP",
+      "gridPos": { "h": 6, "w": 4, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }
+          ]
+        },
+        "overrides": []
+      },
+      "targets": [{ "expr": "redis_up", "legendFormat": "redis" }]
+    },
+    {
+      "id": 202,
+      "type": "timeseries",
+      "title": "Memory used",
+      "description": "已用内存。练习场很小；生产盯是否逼近 maxmemory。",
+      "gridPos": { "h": 6, "w": 10, "x": 4, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] },
+      "targets": [
+        { "expr": "redis_memory_used_bytes", "legendFormat": "used" }
+      ]
+    },
+    {
+      "id": 203,
+      "type": "timeseries",
+      "title": "Clients + commands QPS",
+      "gridPos": { "h": 6, "w": 10, "x": 14, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "redis_connected_clients", "legendFormat": "clients" },
+        { "expr": "rate(redis_commands_processed_total[1m])", "legendFormat": "commands/s" }
+      ]
+    },
+    {
+      "id": 300,
+      "type": "row",
+      "title": "RocketMQ",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 14 },
+      "collapsed": false
+    },
+    {
+      "id": 301,
+      "type": "stat",
+      "title": "Exporter UP",
+      "description": "up{job=rocketmq}。无流量时 TPS 接近 0 仍算正常。",
+      "gridPos": { "h": 6, "w": 4, "x": 0, "y": 15 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }
+          ]
+        },
+        "overrides": []
+      },
+      "targets": [{ "expr": "up{job=\"rocketmq\"}", "legendFormat": "exporter" }]
+    },
+    {
+      "id": 302,
+      "type": "timeseries",
+      "title": "Broker TPS / QPS",
+      "description": "rocketmq_broker_tps=生产消息/秒；rocketmq_broker_qps=消费消息/秒。",
+      "gridPos": { "h": 6, "w": 10, "x": 4, "y": 15 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum(rocketmq_broker_tps) or vector(0)", "legendFormat": "broker_tps" },
+        { "expr": "sum(rocketmq_broker_qps) or vector(0)", "legendFormat": "broker_qps" }
+      ]
+    },
+    {
+      "id": 303,
+      "type": "timeseries",
+      "title": "Producer / Consumer TPS",
+      "description": "按 topic 的生产/消费速率。延迟关单等有消息后才会抬升。",
+      "gridPos": { "h": 6, "w": 10, "x": 14, "y": 15 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum(rocketmq_producer_tps) or vector(0)", "legendFormat": "producer_tps" },
+        { "expr": "sum(rocketmq_consumer_tps) or vector(0)", "legendFormat": "consumer_tps" }
+      ]
+    }
+  ],
+  "schemaVersion": 39,
+  "tags": ["mall", "infra"],
+  "templating": { "list": [] },
+  "time": { "from": "now-15m", "to": "now" },
+  "title": "Mall Infra (MySQL / Redis / RocketMQ)",
+  "uid": "mall-infra",
+  "version": 1
+}

@@ -1,0 +1,17 @@
+# SkyWalking OAP 9.7：rules 必须是 Map（规则名以 _rule 结尾），不能是列表。
+# expression 为 MQE，根运算须是比较，结果 1 才告警。
+rules:
+  service_resp_time_rule:
+    expression: sum(service_resp_time > 1000) >= 1
+    period: 10
+    silence-period: 10
+    message: "Service {name} response time > 1000ms"
+    tags:
+      level: WARNING
+  service_sla_rule:
+    expression: sum(service_sla < 9500) >= 1
+    period: 10
+    silence-period: 10
+    message: "Service {name} success rate < 95%"
+    tags:
+      level: WARNING

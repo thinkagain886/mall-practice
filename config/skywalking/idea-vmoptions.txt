@@ -1,0 +1,39 @@
+# IntelliJ Run Configuration — VM options 模板
+# 每个服务 Run/Debug Configuration → Modify options → Add VM options，粘贴对应一行。
+# 先执行: .\scripts\download-skywalking-agent.ps1
+# Agent 路径请按本机仓库绝对路径改写。
+
+# mall-gateway（链路入口，必须挂）
+-javaagent:E:/Working/WorkProject/IntelliJ_IDEA/mall-practice/skywalking-agent/skywalking-agent.jar
+-Dskywalking.agent.service_name=mall-gateway
+-Dskywalking.collector.backend_service=127.0.0.1:11800
+
+# mall-user
+-javaagent:E:/Working/WorkProject/IntelliJ_IDEA/mall-practice/skywalking-agent/skywalking-agent.jar
+-Dskywalking.agent.service_name=mall-user
+-Dskywalking.collector.backend_service=127.0.0.1:11800
+
+# mall-goods
+-javaagent:E:/Working/WorkProject/IntelliJ_IDEA/mall-practice/skywalking-agent/skywalking-agent.jar
+-Dskywalking.agent.service_name=mall-goods
+-Dskywalking.collector.backend_service=127.0.0.1:11800
+
+# mall-order
+-javaagent:E:/Working/WorkProject/IntelliJ_IDEA/mall-practice/skywalking-agent/skywalking-agent.jar
+-Dskywalking.agent.service_name=mall-order
+-Dskywalking.collector.backend_service=127.0.0.1:11800
+
+# mall-payment
+-javaagent:E:/Working/WorkProject/IntelliJ_IDEA/mall-practice/skywalking-agent/skywalking-agent.jar
+-Dskywalking.agent.service_name=mall-payment
+-Dskywalking.collector.backend_service=127.0.0.1:11800
+
+# mall-third-mock
+-javaagent:E:/Working/WorkProject/IntelliJ_IDEA/mall-practice/skywalking-agent/skywalking-agent.jar
+-Dskywalking.agent.service_name=mall-third-mock
+-Dskywalking.collector.backend_service=127.0.0.1:11800
+
+# mall-canal（可选，非用户入口）
+-javaagent:E:/Working/WorkProject/IntelliJ_IDEA/mall-practice/skywalking-agent/skywalking-agent.jar
+-Dskywalking.agent.service_name=mall-canal
+-Dskywalking.collector.backend_service=127.0.0.1:11800

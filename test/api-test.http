@@ -1,0 +1,54 @@
+### 场景1 注册登录
+POST http://localhost:9000/api/user/register
+Content-Type: application/json
+
+{"username":"u01","password":"123456","phone":"13800000001"}
+
+###
+POST http://localhost:9000/api/user/login
+Content-Type: application/json
+
+{"username":"u01","password":"123456"}
+
+> {% client.global.set("token", response.body.data.accessToken); client.global.set("refreshToken", response.body.data.refreshToken); %}
+
+###
+POST http://localhost:9000/api/user/refresh
+Content-Type: application/json
+
+{"refreshToken":"{{refreshToken}}"}
+
+> {% client.global.set("token", response.body.data.accessToken); client.global.set("refreshToken", response.body.data.refreshToken); %}
+
+### 场景2 秒杀+支付
+GET http://localhost:9000/api/goods/seckill/1
+Authorization: Bearer {{token}}
+
+###
+POST http://localhost:9000/api/order/seckill
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"goodsId":1}
+
+###
+POST http://localhost:9000/api/pay/create
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"orderNo":"REPLACE","amount":99}
+
+###
+POST http://localhost:8090/mock/wxpay/simulate/notify?payNo=REPLACE&notifyUrl=http://127.0.0.1:8084/pay/notify/wx
+
+### 错误JWT
+GET http://localhost:9000/api/user/info
+Authorization: Bearer bad
+
+### 商品详情 L1/L2
+GET http://localhost:8082/goods/1
+###
+GET http://localhost:8082/goods/1
+###
+GET http://localhost:8082/fault/goods/l1-evict?goodsId=1
+

@@ -1,0 +1,40 @@
+# 本地底稿：只连 Nacos + WebFlux。路由/JWT/限流 → Nacos DataId=mall-gateway.yaml
+# 离线：NACOS_ENABLED=false + profile=local
+server:
+  port: 9000
+
+spring:
+  application:
+    name: mall-gateway
+  main:
+    web-application-type: reactive
+  cloud:
+    nacos:
+      # ==================== 服务发现 ====================
+      discovery:
+        enabled: ${NACOS_ENABLED:true}
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+        # namespace ID：缺省 "" = 控制台 public（不要写名字 public）
+        namespace: ${NACOS_NAMESPACE:}
+        # 注册分组：缺省 DEFAULT_GROUP（与配置 Group 可不同）
+        group: ${NACOS_DISCOVERY_GROUP:DEFAULT_GROUP}
+        fail-fast: false
+        metadata:
+          version: ${NACOS_INSTANCE_VERSION:release}
+      # ==================== 配置中心（须先于 import 写好 server-addr/group）====================
+      config:
+        enabled: ${NACOS_ENABLED:true}
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+        namespace: ${NACOS_NAMESPACE:}
+        # 须与控制台配置列表 Group 列一致（你上传的是 nacos）
+        group: nacos
+        file-extension: yaml
+        refresh-enabled: true
+        # true：没引 nacos-config 或没写 import 时启动即报错（便于发现依赖没 Reload）
+        import-check:
+          enabled: true
+  config:
+    # 不用 optional：拉失败直接启动失败，避免「看起来起了其实没配」
+    # IDEA 需 Maven Reload 引入 nacos-config；DataId/Group 与控制台一致
+    import:
+      - optional:nacos:mall-gateway.yaml?group=nacos&refreshEnabled=true

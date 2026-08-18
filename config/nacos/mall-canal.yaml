@@ -1,0 +1,44 @@
+# DataId = mall-canal.yaml | Group = DEFAULT_GROUP | YAML
+
+server:
+  port: 8085
+
+spring:
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      password: redis123
+rocketmq:
+  # rocketmq-spring-boot-starter 读 rocketmq.*，不是 spring.rocketmq.*
+  name-server: 127.0.0.1:9876
+  producer:
+    group: mall-canal-producer
+
+canal:
+  host: 127.0.0.1
+  port: 11111
+  destination: example
+  batch-size: 1000
+  table-cache-map:
+    goods:
+      - "goods:detail:{id}"
+      - "seckill:stock:{id}"
+    user:
+      - "user:info:{id}"
+    seckill_goods:
+      - "seckill:stock:{id}"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"
+  metrics:
+    tags:
+      application: mall-canal
+      env: dev
+    # all:true 避免带点号的 meter 名在 Nacos YAML 里丢绑定；真正兜底见 mall-common MeterFilter
+    distribution:
+      percentiles-histogram:
+        all: true

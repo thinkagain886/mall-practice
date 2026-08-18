@@ -1,0 +1,50 @@
+# 干什么：把构建产物、本机 IDE、下载的 Agent、密钥与临时文件挡在仓库外
+# 解决啥：clone 后只拿源码/配置，不把 target、SkyWalking Agent、本机 .env 带进去
+# 上下游：git init / add 时生效；skywalking-agent 用 scripts/download-skywalking-agent.ps1 再下
+
+# Maven / 编译
+target/
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+hs_err_pid*
+replay_pid*
+*.hprof
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.classpath
+.project
+.settings/
+.vscode/
+*.swp
+*.swo
+
+# 日志与运行时落盘
+*.log
+logs/
+dump/
+.tmp/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 本机环境：BROKER_IP、口令等，勿提交；compose 用仓库根 .env 时请自行复制
+.env
+.env.local
+.env.*.local
+
+# SkyWalking Java Agent（脚本下载，体积大）
+skywalking-agent/
+
+# Canal 运行位点（若有人拷到仓库）
+**/meta.dat
+**/h2.mv.db
+**/h2.trace.db

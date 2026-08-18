@@ -1,0 +1,25 @@
+# 本地底稿：只连 Nacos。其余 → Nacos DataId=mall-third-mock.yaml / Group=nacos
+server:
+  port: 8090
+spring:
+  application:
+    name: mall-third-mock
+  cloud:
+    nacos:
+      discovery:
+        enabled: ${NACOS_ENABLED:true}
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+        fail-fast: false
+        metadata:
+          version: ${NACOS_INSTANCE_VERSION:release}
+      config:
+        enabled: ${NACOS_ENABLED:true}
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+        group: nacos
+        file-extension: yaml
+        refresh-enabled: true
+        import-check:
+          enabled: true
+  config:
+    import:
+      - optional:nacos:mall-third-mock.yaml?group=nacos&refreshEnabled=true

@@ -1,0 +1,13 @@
+---
+description: Java/Spring 分层、事务、Feign、线程池
+globs: "**/*.java"
+alwaysApply: false
+---
+
+# Java Spring
+
+- Controller：校验 + 调 Service + 返回 Result；禁止直接 Mapper
+- `@Transactional(rollbackFor = Exception.class)` 只加在 public 写方法
+- Redis key 用 `RedisKeys`；必须 TTL
+- Feign 必须 `FallbackFactory` + connect/read 超时
+- 禁止 `new Thread()`；秒杀用 `seckillExecutor`

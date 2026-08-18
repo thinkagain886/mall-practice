@@ -1,0 +1,3 @@
+com.mall.common.autoconfigure.MallCommonAutoConfiguration
+com.mall.common.autoconfigure.MallMybatisAutoConfiguration
+com.mall.common.autoconfigure.HttpLatencyHistogramAutoConfiguration
